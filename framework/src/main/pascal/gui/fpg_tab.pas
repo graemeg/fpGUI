@@ -426,7 +426,7 @@ procedure TfpgPageControl.SetActivePageIndex(const AValue: integer);
 begin
   if FPages.Count = 0 then
     exit;
-  if (AValue >= 0) or (AValue < FPages.Count) then
+  if (AValue >= 0) and (AValue < FPages.Count) then
     ActivePage := TfpgTabSheet(FPages[AValue]);
 end;
 

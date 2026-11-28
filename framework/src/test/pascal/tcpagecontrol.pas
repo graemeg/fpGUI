@@ -4,6 +4,7 @@ unit tcpagecontrol;
 
 { Tests for TfpgPageControl and TfpgTabSheet.
 
+  TTestActivePageIndex covers range checking of ActivePageIndex.
   TTestTabVisible covers TfpgTabSheet.TabVisible (GitHub issue #140).
   TabVisible hides the tab button only; the sheet itself remains part of the
   page control. Semantics follow Delphi's TTabSheet.TabVisible:
@@ -22,6 +23,21 @@ uses
   fpg_tab;
 
 type
+  TTestActivePageIndex = class(TTestCase)
+  private
+    FForm: TfpgForm;
+    FPC: TfpgPageControl;
+    FTab1, FTab2: TfpgTabSheet;
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure TestValidIndexActivatesPage;
+    procedure TestIndexTooLargeIsIgnored;
+    procedure TestNegativeIndexIsIgnored;
+  end;
+
+
   TTestTabVisible = class(TTestCase)
   private
     FForm: TfpgForm;
@@ -52,6 +68,45 @@ implementation
 
 uses
   fpg_main;
+
+{ TTestActivePageIndex }
+
+procedure TTestActivePageIndex.SetUp;
+begin
+  if not fpgApplication.IsInitialized then
+    fpgApplication.Initialize;
+  FForm := TfpgForm.Create(nil);
+  FPC := TfpgPageControl.Create(FForm);
+  FTab1 := TfpgTabSheet.CreateWithTitle(FPC, 'Tab1');
+  FTab2 := TfpgTabSheet.CreateWithTitle(FPC, 'Tab2');
+end;
+
+procedure TTestActivePageIndex.TearDown;
+begin
+  FForm.Free;
+end;
+
+procedure TTestActivePageIndex.TestValidIndexActivatesPage;
+begin
+  FPC.ActivePageIndex := 1;
+  AssertSame('Tab2 active', FTab2, FPC.ActivePage);
+end;
+
+procedure TTestActivePageIndex.TestIndexTooLargeIsIgnored;
+begin
+  FPC.ActivePageIndex := 0;
+  FPC.ActivePageIndex := 2;  { raised EListError before the fix }
+  AssertSame('active page unchanged', FTab1, FPC.ActivePage);
+end;
+
+procedure TTestActivePageIndex.TestNegativeIndexIsIgnored;
+begin
+  FPC.ActivePageIndex := 1;
+  FPC.ActivePageIndex := -1;  { raised EListError before the fix }
+  AssertSame('active page unchanged', FTab2, FPC.ActivePage);
+end;
+
+{ TTestTabVisible }
 
 procedure TTestTabVisible.SetUp;
 begin
@@ -199,6 +254,7 @@ begin
 end;
 
 initialization
+  RegisterTest(TTestActivePageIndex);
   RegisterTest(TTestTabVisible);
 
 end.
