@@ -9,6 +9,14 @@
     <packaging>pom</packaging>
   </build>
 
+  <!-- fpGUI is built with Free Pascal; every module inherits this -->
+  <compilers>
+    <compiler>
+      <name>fpc</name>
+      <minimumVersion>3.2.2</minimumVersion>
+    </compiler>
+  </compilers>
+
   <!-- List child modules in build order -->
   <modules>
     <module>tools/svg2hvif</module>
