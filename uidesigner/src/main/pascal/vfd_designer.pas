@@ -150,6 +150,7 @@ type
     procedure   OnEditWidget(Sender: TObject);
     function    GenerateNewName(namebase: string): string;
     procedure   RunWidgetEditor(wgd: TWidgetDesigner; wg: TfpgWidget);
+    function    GetRequiredUnitsComment: string;
     function    GetFormSourceDecl: string;
     function    GetFormSourceImpl: string;
     function    GetWidgetSourceImpl(wd: TWidgetDesigner; ident: string; processed: TList; afterobjects: TStrings): string;
@@ -1207,13 +1208,59 @@ begin
   maindsgn.SelectForm(self);
 end;
 
+function TFormDesigner.GetRequiredUnitsComment: string;
+const
+  cMaxLineLen = 78;
+var
+  n: integer;
+  wd: TWidgetDesigner;
+  sl: TStringList;
+  u: string;
+  line: string;
+begin
+  Result := '';
+  sl := TStringList.Create;
+  try
+    sl.Duplicates := dupIgnore;
+    sl.Sorted := True;
+    for n := 0 to FWidgets.Count - 1 do
+    begin
+      wd := TWidgetDesigner(FWidgets.Items[n]);
+      { The unit of a user-defined 'Other' widget class is unknown to us }
+      if wd.Widget is TOtherWidget then
+        Continue;
+      u := wd.Widget.UnitName;
+      if u <> '' then
+        sl.Add(u);
+    end;
+    if sl.Count = 0 then
+      Exit;
+
+    line := Ind(2) + '// Units required by this form''s widgets:';
+    for n := 0 to sl.Count - 1 do
+    begin
+      if Length(line) + Length(sl[n]) + 2 > cMaxLineLen then
+      begin
+        Result := Result + line + LineEnding;
+        line := Ind(2) + '//  ';
+      end;
+      line := line + ' ' + sl[n];
+      if n < sl.Count - 1 then
+        line := line + ',';
+    end;
+    Result := Result + line + LineEnding;
+  finally
+    sl.Free;
+  end;
+end;
+
 function TFormDesigner.GetFormSourceDecl: string;
 var
   n: integer;
   wd: TWidgetDesigner;
   wgclass: string;
 begin
-  Result := '';
+  Result := GetRequiredUnitsComment;
   for n := 0 to FWidgets.Count - 1 do
   begin
     wd := TWidgetDesigner(FWidgets.Items[n]);
