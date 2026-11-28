@@ -569,10 +569,11 @@ end;
 function TfpgPageControl.ButtonHeight: integer;
 begin
   if FFixedTabHeight > 0 then
-    result := FFixedTabHeight
+    Result := FFixedTabHeight
   else
-    { Now uses font height + padding and dpi scaling }
-    result := fpgStyle.GetDefaultTabHeight;
+    { Style's tab height (font height + DPI-scaled padding), adjusted for the
+      font the tabs are actually drawn with when FontDesc overrides it. }
+    Result := fpgStyle.GetDefaultTabHeight - fpgStyle.GetTabFont.GetHeight + GetFont.GetHeight;
 end;
 
 function TfpgPageControl.ButtonWidth(AText: string): integer;
@@ -583,7 +584,7 @@ begin
     result := FFixedTabWidth
   else
   begin
-    f := fpgStyle.GetTabFont;
+    f := GetFont;
     { Text width + DPI-scaled horizontal padding (6px left + 6px right at 96 DPI) }
     result := f.GetTextWidth(AText) + Round(12 * fpgApplication.Screen_dpi / 96);
   end;
@@ -596,6 +597,7 @@ begin
   if AValue >= 5 then
   begin
     FFixedTabWidth := AValue;
+    PositionTabSheets;
     RePaint;
   end;
 end;
@@ -607,6 +609,7 @@ begin
   if AValue >= 5 then
   begin
     FFixedTabHeight := AValue;
+    PositionTabSheets;
     RePaint;
   end;
 end;
@@ -623,7 +626,7 @@ begin
   i       := 1;
   if FFixedTabWidth > 0 then
   begin
-    f := fpgStyle.GetTabFont;
+    f := GetFont;
     while f.GetTextWidth(s1) < (FFixedTabWidth-10) do
     begin
       if Length(s1) = Length(s) then
@@ -776,8 +779,9 @@ end;
 
 procedure TfpgPageControl.SetFontDesc(AValue: string);
 begin
-  FFont := nil;  // Release old font (automatic ref count decrement)
   FFont := fpgApplication.FontManager.GetFont(AValue);
+  { Tab sizes depend on the font, so the sheets may need to move. }
+  PositionTabSheets;
   RePaint;
 end;
 
@@ -958,9 +962,7 @@ begin
     Exit;
 
   TabW := FixedTabWidth;
-  TabH := FixedTabHeight;
-  if TabH <= 1 then
-    TabH := fpgStyle.GetDefaultTabHeight;
+  TabH := ButtonHeight;
   h := TfpgTabSheet(FPages.First);
   if h = nil then
     Exit;

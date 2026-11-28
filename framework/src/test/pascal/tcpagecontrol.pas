@@ -5,6 +5,7 @@ unit tcpagecontrol;
 { Tests for TfpgPageControl and TfpgTabSheet.
 
   TTestActivePageIndex covers range checking of ActivePageIndex.
+  TTestTabFont covers tab sizing honouring TfpgPageControl.FontDesc.
   TTestTabVisible covers TfpgTabSheet.TabVisible (GitHub issue #140).
   TabVisible hides the tab button only; the sheet itself remains part of the
   page control. Semantics follow Delphi's TTabSheet.TabVisible:
@@ -35,6 +36,21 @@ type
     procedure TestValidIndexActivatesPage;
     procedure TestIndexTooLargeIsIgnored;
     procedure TestNegativeIndexIsIgnored;
+  end;
+
+
+  TTestTabFont = class(TTestCase)
+  private
+    FForm: TfpgForm;
+    FPC: TfpgPageControl;
+    FTab1, FTab2: TfpgTabSheet;
+    function BigFontDesc: string;
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure TestTabWidthUsesFontDesc;
+    procedure TestTabHeightUsesFontDesc;
   end;
 
 
@@ -104,6 +120,50 @@ begin
   FPC.ActivePageIndex := 1;
   FPC.ActivePageIndex := -1;  { raised EListError before the fix }
   AssertSame('active page unchanged', FTab2, FPC.ActivePage);
+end;
+
+{ TTestTabFont }
+
+procedure TTestTabFont.SetUp;
+begin
+  if not fpgApplication.IsInitialized then
+    fpgApplication.Initialize;
+  FForm := TfpgForm.Create(nil);
+  FPC := TfpgPageControl.Create(FForm);
+  FPC.Width := 800;
+  FPC.Height := 400;
+  FTab1 := TfpgTabSheet.CreateWithTitle(FPC, 'Tab1');
+  FTab2 := TfpgTabSheet.CreateWithTitle(FPC, 'Tab2');
+end;
+
+procedure TTestTabFont.TearDown;
+begin
+  FForm.Free;
+end;
+
+function TTestTabFont.BigFontDesc: string;
+begin
+  Result := FPG_DEFAULT_SANS + '-30';
+end;
+
+procedure TTestTabFont.TestTabWidthUsesFontDesc;
+var
+  lBigTextW: integer;
+begin
+  FPC.FontDesc := BigFontDesc;
+  lBigTextW := fpgApplication.FontManager.GetFont(BigFontDesc).GetTextWidth('Tab1');
+  { Tab1 is drawn with the big font, so its tab must be at least that wide.
+    Before the fix the tab was sized with the style's (smaller) tab font. }
+  AssertSame('point inside big-font Tab1', FTab1, FPC.TabSheetAtPos(lBigTextW, 5));
+end;
+
+procedure TTestTabFont.TestTabHeightUsesFontDesc;
+var
+  lTopDefault: integer;
+begin
+  lTopDefault := FTab1.Top;
+  FPC.FontDesc := BigFontDesc;
+  AssertTrue('taller tab strip pushes the sheet down', FTab1.Top > lTopDefault);
 end;
 
 { TTestTabVisible }
@@ -255,6 +315,7 @@ end;
 
 initialization
   RegisterTest(TTestActivePageIndex);
+  RegisterTest(TTestTabFont);
   RegisterTest(TTestTabVisible);
 
 end.
