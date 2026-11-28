@@ -21,6 +21,8 @@ type
     tsFour: TfpgTabSheet;
     btn2, btn3: TfpgButton;
     chkSort: TfpgCheckBox;
+    chkShowTabTwo: TfpgCheckBox;
+    chkHideAllTabs: TfpgCheckBox;
     cbTabPos: TfpgComboBox;
     lblHeight: TfpgLabel;
     edtHeight: TfpgEditInteger;
@@ -31,6 +33,8 @@ type
     procedure   btn2Click(Sender: TObject);
     procedure   btn3Click(Sender: TObject);
     procedure   chkSortChange(Sender: TObject);
+    procedure   chkShowTabTwoChange(Sender: TObject);
+    procedure   chkHideAllTabsChange(Sender: TObject);
     procedure   cbTabPosChanged(Sender: TObject);
     procedure   btnChangeFontClicked(Sender: TObject);
   public
@@ -74,6 +78,24 @@ procedure TMainForm.chkSortChange(Sender: TObject);
 begin
   pcMain.SortPages := chkSort.Checked;
   btn3.Enabled := not chkSort.Checked;
+end;
+
+procedure TMainForm.chkShowTabTwoChange(Sender: TObject);
+begin
+  tsTwo.TabVisible := chkShowTabTwo.Checked;
+end;
+
+procedure TMainForm.chkHideAllTabsChange(Sender: TObject);
+var
+  i: integer;
+begin
+  { With every tab hidden the tab strip collapses, but ActivePage can still be
+    changed in code - useful for wizard-style dialogs. }
+  for i := 0 to pcMain.PageCount-1 do
+    pcMain.Pages[i].TabVisible := not chkHideAllTabs.Checked;
+  if not chkHideAllTabs.Checked then
+    tsTwo.TabVisible := chkShowTabTwo.Checked;
+  pcMain.ActivePage := tsOne;
 end;
 
 procedure TMainForm.cbTabPosChanged(Sender: TObject);
@@ -125,6 +147,11 @@ begin
   CreateLabel(tsOne, 15, 50, 'TabSheet One');
   CreateLabel(tsOne, 15, 30, 'Resize form to see PageControl left/right buttons in action.');
   CreateEdit(tsOne, 15, 100, 150, 25);
+  chkShowTabTwo := CreateCheckBox(tsOne, 15, 140, 'Show "Tab Two" tab');
+  chkShowTabTwo.Checked := True;
+  chkShowTabTwo.OnChange := @chkShowTabTwoChange;
+  chkHideAllTabs := CreateCheckBox(tsOne, 15, 165, 'Hide all tabs (wizard mode)');
+  chkHideAllTabs.OnChange := @chkHideAllTabsChange;
 
   // Tab Two
   tsTwo := TfpgTabSheet.Create(pcMain);

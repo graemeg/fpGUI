@@ -58,6 +58,7 @@ type
     procedure   SetPageIndex(const AValue: Integer);
     procedure   SetText(const AValue: string);
     procedure   SetPageControl(APageControl: TfpgPageControl);
+    procedure   SetTabVisible(const AValue: boolean);
   protected
     procedure   HandlePaint; override;
     procedure   SetName(const NewName: TComponentName); override;
@@ -69,12 +70,14 @@ type
     procedure   AfterConstruction; override;
     property    PageIndex: Integer read GetPageIndex write SetPageIndex;
     property    PageControl: TfpgPageControl read FPageControl write SetPageControl;
-    property    TabVisible: boolean read FTabVisible write FTabVisible;
     property    TabColor: Tfpgcolor read FTabColor write FTabColor;
     property    TabTextColor: TfpgColor read FTabTextColor write FTabTextColor;
   published
     property    BackgroundColor;
     property    Enabled;
+    { Hides only the tab button. The sheet remains part of the page control and
+      can still be activated in code via ActivePage. }
+    property    TabVisible: boolean read FTabVisible write SetTabVisible default True;
     property    Text: string read GetText write SetText;
     property    OnPaint;
   end;
@@ -127,7 +130,11 @@ type
     function    GetTabText(AText: string): string;
     procedure   LeftButtonClick(Sender: TObject);
     procedure   RightButtonClick(Sender: TObject);
-    function    FindNextPage(ACurrent: TfpgTabSheet; AForward: boolean): TfpgTabSheet;
+    function    AdjacentVisiblePage(ACurrent: TfpgTabSheet; AForward: boolean): TfpgTabSheet;
+    function    VisibleTabCount: integer;
+    function    EffectiveTabPosition: TfpgTabPosition;
+    procedure   ScrollTabs(AForward: boolean);
+    procedure   TabVisibilityChanged(ATabSheet: TfpgTabSheet);
     procedure   SetFontDesc(AValue: string);
     procedure   SetSortPages(const AValue: boolean);
     procedure   SetStyle(const AValue: TfpgTabStyle);
@@ -160,6 +167,12 @@ type
     procedure   BeginUpdate;
     procedure   EndUpdate;
     function    TabSheetAtPos(const x, y: integer): TfpgTabSheet;
+    { Returns the next (or previous) page after ACurrent, wrapping around.
+      When ACheckTabVisible is True, pages with hidden tabs are skipped.
+      Returns nil if no suitable page exists. }
+    function    FindNextPage(ACurrent: TfpgTabSheet; AForward: boolean; ACheckTabVisible: boolean = True): TfpgTabSheet;
+    { Activates the next (or previous) page with a visible tab, wrapping around. }
+    procedure   SelectNextPage(AForward: boolean);
     function    AppendTabSheet(ATitle: string): TfpgTabSheet;
     procedure   RemoveTabSheet(ATabSheet: TfpgTabSheet);
     property    PageCount: Integer read GetPageCount;
@@ -278,7 +291,7 @@ constructor TfpgTabSheet.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   FText := '';
-  FTabVisible:= True;
+  FTabVisible := True;
   FFocusable := True;
   FBackgroundColor := Parent.BackgroundColor;
   FTabColor  := Parent.BackgroundColor;
@@ -315,6 +328,15 @@ begin
   FPageControl := APageControl;
   if APageControl <> nil then
     FPageControl.InsertPage(Self);
+end;
+
+procedure TfpgTabSheet.SetTabVisible(const AValue: boolean);
+begin
+  if FTabVisible = AValue then
+    Exit;
+  FTabVisible := AValue;
+  if FPageControl <> nil then
+    FPageControl.TabVisibilityChanged(Self);
 end;
 
 
@@ -370,6 +392,8 @@ begin
     Exit;
   if FPages.Count =0 then
     Exit;
+  if FFirstTabButton = APage then
+    FFirstTabButton := nil;
 
   if FPages.Count > 1 then
   begin
@@ -439,17 +463,19 @@ var
   w: integer;
   h: integer;
   lLeft, lTop: integer;
+  lTabPos: TfpgTabPosition;
 begin
   // PageControl has bevelled edges in some themes
   r := fpgStyle.GetControlFrameBorders;
+  lTabPos := EffectiveTabPosition;
 
   { Calculate Width and Height }
-  if TabPosition in [tpTop, tpBottom] then
+  if lTabPos in [tpTop, tpBottom] then
   begin
     w := ActualWidth - (FMargin*2) - r.Left - r.Right;
     h := ActualHeight - ButtonHeight - (FMargin*2) - r.Top - r.Bottom;
   end
-  else if TabPosition in [tpLeft, tpRight] then
+  else if lTabPos in [tpLeft, tpRight] then
   begin
     w := ActualWidth - MaxButtonWidth - (FMargin*2) - r.Left - r.Right;
     h := ActualHeight - (FMargin*2) - r.Top - r.Bottom;
@@ -461,22 +487,22 @@ begin
   end;
 
   { Calculate Top and Left }
-  if TabPosition = tpTop then
+  if lTabPos = tpTop then
   begin
     lLeft := FMargin + r.Left;
     lTop  := ButtonHeight + FMargin + r.Top;
   end
-  else if TabPosition = tpBottom then
+  else if lTabPos = tpBottom then
   begin
     lLeft := FMargin + r.Left;
     lTop  := FMargin + r.Top;
   end
-  else if TabPosition = tpLeft then
+  else if lTabPos = tpLeft then
   begin
     lLeft := MaxButtonWidth + FMargin + r.Left;
     lTop  := FMargin + r.Top;
   end
-  else if TabPosition = tpRight then
+  else if lTabPos = tpRight then
   begin
     lLeft := FMargin + r.Left;
     lTop  := FMargin + r.Top;
@@ -509,13 +535,14 @@ begin
   for i := 0 to FPages.Count-1 do
   begin
     t := TfpgTabSheet(FPages[i]);
-    Result := Result + ButtonWidth(t.Text);
+    if t.TabVisible then
+      Result := Result + ButtonWidth(t.Text);
   end;
 end;
 
 function TfpgPageControl.MaxButtonHeightSum: integer;
 begin
-  result := PageCount * ButtonHeight;
+  Result := VisibleTabCount * ButtonHeight;
 end;
 
 function TfpgPageControl.MaxButtonWidth: integer;
@@ -533,7 +560,7 @@ begin
     for i := 0 to FPages.Count-1 do
     begin
       t := TfpgTabSheet(FPages[i]);
-      if ButtonWidth(t.Text) > Result then
+      if t.TabVisible and (ButtonWidth(t.Text) > Result) then
         Result := ButtonWidth(t.Text);
     end;
   end;
@@ -614,32 +641,137 @@ end;
 
 procedure TfpgPageControl.LeftButtonClick(Sender: TObject);
 begin
-  if FFirstTabButton <> nil then
-  begin
-    if TfpgTabSheet(FPages.First) <> FFirstTabButton then
-    begin
-      FFirstTabButton := TfpgTabSheet(FPages[FPages.IndexOf(FFirstTabButton)-1]);
-      RePaint;
-    end;
-  end;
+  ScrollTabs(False);
 end;
 
 procedure TfpgPageControl.RightButtonClick(Sender: TObject);
 begin
-  if FFirstTabButton <> nil then
+  ScrollTabs(True);
+end;
+
+function TfpgPageControl.FindNextPage(ACurrent: TfpgTabSheet; AForward: boolean;
+  ACheckTabVisible: boolean): TfpgTabSheet;
+var
+  lStart: integer;
+  i: integer;
+begin
+  Result := nil;
+  if FPages.Count = 0 then
+    Exit;
+  lStart := FPages.IndexOf(ACurrent);
+  if lStart = -1 then
   begin
-    if TfpgTabSheet(FPages.Last) <> FFirstTabButton then
+    if AForward then
+      lStart := FPages.Count-1
+    else
+      lStart := 0;
+  end;
+  i := lStart;
+  repeat
+    if AForward then
     begin
-      FFirstTabButton := TfpgTabSheet(FPages[FPages.IndexOf(FFirstTabButton)+1]);
-      RePaint;
+      Inc(i);
+      if i = FPages.Count then
+        i := 0;
+    end
+    else
+    begin
+      if i = 0 then
+        i := FPages.Count;
+      Dec(i);
     end;
+    if (not ACheckTabVisible) or TfpgTabSheet(FPages[i]).TabVisible then
+    begin
+      Result := TfpgTabSheet(FPages[i]);
+      Exit;
+    end;
+  until i = lStart;
+end;
+
+procedure TfpgPageControl.SelectNextPage(AForward: boolean);
+var
+  lPage: TfpgTabSheet;
+begin
+  lPage := FindNextPage(ActivePage, AForward);
+  if lPage <> nil then
+    ActivePage := lPage;
+end;
+
+{ Like FindNextPage, but never wraps around. Used for scrolling the tab strip
+  and choosing a replacement when the active tab is hidden. }
+function TfpgPageControl.AdjacentVisiblePage(ACurrent: TfpgTabSheet; AForward: boolean): TfpgTabSheet;
+var
+  i: integer;
+begin
+  Result := nil;
+  i := FPages.IndexOf(ACurrent);
+  if i = -1 then
+    Exit;
+  if AForward then
+  begin
+    for i := i+1 to FPages.Count-1 do
+      if TfpgTabSheet(FPages[i]).TabVisible then
+        Exit(TfpgTabSheet(FPages[i]));
+  end
+  else
+  begin
+    for i := i-1 downto 0 do
+      if TfpgTabSheet(FPages[i]).TabVisible then
+        Exit(TfpgTabSheet(FPages[i]));
   end;
 end;
 
-function TfpgPageControl.FindNextPage(ACurrent: TfpgTabSheet; AForward: boolean): TfpgTabSheet;
+function TfpgPageControl.VisibleTabCount: integer;
+var
+  i: integer;
 begin
-  // To be completed
-  result := nil;
+  Result := 0;
+  for i := 0 to FPages.Count-1 do
+    if TfpgTabSheet(FPages[i]).TabVisible then
+      Inc(Result);
+end;
+
+{ When no tab is visible the tab strip collapses, so the page control lays
+  out and paints as if TabPosition were tpNone. }
+function TfpgPageControl.EffectiveTabPosition: TfpgTabPosition;
+begin
+  if (FTabPosition <> tpNone) and (VisibleTabCount = 0) then
+    Result := tpNone
+  else
+    Result := FTabPosition;
+end;
+
+procedure TfpgPageControl.ScrollTabs(AForward: boolean);
+var
+  lPage: TfpgTabSheet;
+begin
+  if FFirstTabButton = nil then
+    Exit;
+  lPage := AdjacentVisiblePage(FFirstTabButton, AForward);
+  if lPage <> nil then
+  begin
+    FFirstTabButton := lPage;
+    RePaint;
+  end;
+end;
+
+procedure TfpgPageControl.TabVisibilityChanged(ATabSheet: TfpgTabSheet);
+var
+  lPage: TfpgTabSheet;
+begin
+  { Hiding the active tab activates the nearest visible tab. If none is
+    visible, ActivePage is kept (supports wizard-style page controls). }
+  if (not ATabSheet.TabVisible) and (ATabSheet = FActivePage) then
+  begin
+    lPage := AdjacentVisiblePage(ATabSheet, True);
+    if lPage = nil then
+      lPage := AdjacentVisiblePage(ATabSheet, False);
+    if lPage <> nil then
+      ActivePage := lPage;
+  end;
+  { The tab strip size may have changed (widest tab, or strip collapsed). }
+  PositionTabSheets;
+  RePaint;
 end;
 
 procedure TfpgPageControl.SetFontDesc(AValue: string);
@@ -675,6 +807,7 @@ begin
     FLeftButton.Visible := False;
     FRightButton.Visible := False;
   end;
+  PositionTabSheets;
   RePaint;
 end;
 
@@ -806,6 +939,8 @@ var
   lp: integer;
   toffset: integer;
   lTxtFlags: TfpgTextFlags;
+  lTabPos: TfpgTabPosition;
+  lActiveTabShown: boolean;  // True when r3 holds the active tab's rect
 
   procedure ApplyCorrectTabTextColorToCanvas(ATab: TfpgTabSheet);
   begin
@@ -835,8 +970,17 @@ begin
   lTxtFlags := [];
   if not Enabled then
     Include(lTxtFlags, txtDisabled);
+  lTabPos := EffectiveTabPosition;
+  lActiveTabShown := False;
+  r3.SetRect(0, 0, 0, 0);
 
-  if TabPosition in [tpTop, tpBottom] then
+  if lTabPos = tpNone then
+  begin
+    FLeftButton.Visible := False;
+    FRightButton.Visible := False;
+  end;
+
+  if lTabPos in [tpTop, tpBottom] then
   begin
     if MaxButtonWidthSum > (ActualWidth-(FMargin*2)) then
     begin
@@ -844,7 +988,7 @@ begin
         FFirstTabButton := h
       else
         h := FFirstTabButton;
-      if TabPosition = tpTop then
+      if lTabPos = tpTop then
       begin
         FLeftButton.Left := ActualWidth - (FRightButton.Width * 2);
         FLeftButton.Top := FMargin;
@@ -876,7 +1020,7 @@ begin
     end;
   end;
 
-  if TabPosition in [tpLeft, tpRight] then
+  if lTabPos in [tpLeft, tpRight] then
   begin
     if MaxButtonHeightSum > (ActualHeight-(FMargin*2)) then
     begin
@@ -884,7 +1028,7 @@ begin
         FFirstTabButton := h
       else
         h := FFirstTabButton;
-      if TabPosition = tpLeft then
+      if lTabPos = tpLeft then
       begin
         FLeftButton.Left := MaxButtonWidth - (FRightButton.Width * 2);
         FLeftButton.Top := ActualHeight - ButtonHeight - FMargin;
@@ -916,7 +1060,7 @@ begin
     end;
   end;
 
-  case TabPosition of
+  case lTabPos of
     tpNone:
       begin
         while h <> nil do
@@ -957,19 +1101,24 @@ begin
             { Position and size are set by PositionTabSheets called from HandleAlignments }
           end;
           // paint tab button
-          r2.Width := ButtonWidth(h.Text);
-          if h = ActivePage then
-            r3 := CalcActiveTabRect(r2)
-          else
-            DrawTab(h, r2, h = ActivePage);
-          // paint text on non-active tabs
-          if h <> ActivePage then
+          if h.TabVisible then
           begin
-            Canvas.SetTextColor(h.TabTextColor);
-            Canvas.DrawText(r2.Left, r2.Top, r2.Width, r2.Height, GetTabText(h.Text), lTxtFlags);
+            r2.Width := ButtonWidth(h.Text);
+            if h = ActivePage then
+            begin
+              r3 := CalcActiveTabRect(r2);
+              lActiveTabShown := True;
+            end
+            else
+            begin
+              DrawTab(h, r2, False);
+              // paint text on non-active tabs
+              Canvas.SetTextColor(h.TabTextColor);
+              Canvas.DrawText(r2.Left, r2.Top, r2.Width, r2.Height, GetTabText(h.Text), lTxtFlags);
+            end;
+            r2.Left := r2.Left + r2.Width;
+            lp := lp + ButtonWidth(h.Text);
           end;
-          r2.Left := r2.Left + r2.Width;
-          lp := lp + ButtonWidth(h.Text);
           if h <> TfpgTabSheet(FPages.Last) then
             h := TfpgTabSheet(FPages[FPages.IndexOf(h)+1])
           else
@@ -983,10 +1132,13 @@ begin
         fpgStyle.DrawPageControlBody(Canvas, r2);
 
         // Draw text of ActivePage, because we didn't before.
-        h := self.ActivePage;
-        DrawTab(h, r3, h = ActivePage);
-        ApplyCorrectTabTextColorToCanvas(h);
-        Canvas.DrawText(r3.Left, r3.Top, r3.Width, r3.Height, ActivePage.Text, lTxtFlags);
+        if lActiveTabShown then
+        begin
+          h := self.ActivePage;
+          DrawTab(h, r3, True);
+          ApplyCorrectTabTextColorToCanvas(h);
+          Canvas.DrawText(r3.Left, r3.Top, r3.Width, r3.Height, ActivePage.Text, lTxtFlags);
+        end;
       end;
 
     tpTop:
@@ -1008,19 +1160,24 @@ begin
             { Position and size are set by PositionTabSheets called from HandleAlignments }
           end;
           // paint tab button
-          r2.Width := ButtonWidth(h.Text);
-          if h = ActivePage then
-            r3 := CalcActiveTabRect(r2)
-          else
-            DrawTab(h, r2, h = ActivePage);
-          // paint text on non-active tabs
-          if h <> ActivePage then
+          if h.TabVisible then
           begin
-            Canvas.SetTextColor(h.TabTextColor);
-            Canvas.DrawText(r2.Left, r2.Top, r2.Width, r2.Height, GetTabText(h.Text), lTxtFlags);
+            r2.Width := ButtonWidth(h.Text);
+            if h = ActivePage then
+            begin
+              r3 := CalcActiveTabRect(r2);
+              lActiveTabShown := True;
+            end
+            else
+            begin
+              DrawTab(h, r2, False);
+              // paint text on non-active tabs
+              Canvas.SetTextColor(h.TabTextColor);
+              Canvas.DrawText(r2.Left, r2.Top, r2.Width, r2.Height, GetTabText(h.Text), lTxtFlags);
+            end;
+            r2.Left := r2.Left + r2.Width;
+            lp := lp + ButtonWidth(h.Text);
           end;
-          r2.Left := r2.Left + r2.Width;
-          lp := lp + ButtonWidth(h.Text);
           if h <> TfpgTabSheet(FPages.Last) then
             h := TfpgTabSheet(FPages[FPages.IndexOf(h)+1])
           else
@@ -1034,10 +1191,13 @@ begin
         fpgStyle.DrawPageControlBody(Canvas, r2);
 
         // Draw text of ActivePage, because we didn't before.
-        h := self.ActivePage;
-        DrawTab(h, r3, h = ActivePage);
-        ApplyCorrectTabTextColorToCanvas(h);
-        Canvas.DrawText(r3.Left, r3.Top, r3.Width, r3.Height, ActivePage.Text, lTxtFlags);
+        if lActiveTabShown then
+        begin
+          h := self.ActivePage;
+          DrawTab(h, r3, True);
+          ApplyCorrectTabTextColorToCanvas(h);
+          Canvas.DrawText(r3.Left, r3.Top, r3.Width, r3.Height, ActivePage.Text, lTxtFlags);
+        end;
       end;
 
     tpRight:
@@ -1060,18 +1220,23 @@ begin
             { Position and size are set by PositionTabSheets called from HandleAlignments }
           end;
           // paint tab button
-          if h = ActivePage then
-            r3 := CalcActiveTabRect(r2)
-          else
-            DrawTab(h, r2, h = ActivePage);
-          // paint text on non-active tabs
-          if h <> ActivePage then
+          if h.TabVisible then
           begin
-            Canvas.SetTextColor(h.TabTextColor);
-            Canvas.DrawText(r2.left+toffset, r2.Top, r2.Width, r2.Height, GetTabText(h.Text), lTxtFlags);
+            if h = ActivePage then
+            begin
+              r3 := CalcActiveTabRect(r2);
+              lActiveTabShown := True;
+            end
+            else
+            begin
+              DrawTab(h, r2, False);
+              // paint text on non-active tabs
+              Canvas.SetTextColor(h.TabTextColor);
+              Canvas.DrawText(r2.left+toffset, r2.Top, r2.Width, r2.Height, GetTabText(h.Text), lTxtFlags);
+            end;
+            r2.Top += r2.Height;
+            lp := r2.Top;
           end;
-          r2.Top += r2.Height;
-          lp := r2.Top;
           if h <> TfpgTabSheet(FPages.Last) then
             h := TfpgTabSheet(FPages[FPages.IndexOf(h)+1])
           else
@@ -1085,10 +1250,13 @@ begin
         fpgStyle.DrawPageControlBody(Canvas, r2);
 
         // Draw text of ActivePage, because we didn't before.
-        h := self.ActivePage;
-        DrawTab(h, r3, h = ActivePage);
-        ApplyCorrectTabTextColorToCanvas(h);
-        Canvas.DrawText(r3.left+toffset, r3.Top, r3.Width, r3.Height, ActivePage.Text, lTxtFlags);
+        if lActiveTabShown then
+        begin
+          h := self.ActivePage;
+          DrawTab(h, r3, True);
+          ApplyCorrectTabTextColorToCanvas(h);
+          Canvas.DrawText(r3.left+toffset, r3.Top, r3.Width, r3.Height, ActivePage.Text, lTxtFlags);
+        end;
       end;
 
     tpLeft:
@@ -1111,18 +1279,23 @@ begin
             { Position and size are set by PositionTabSheets called from HandleAlignments }
           end;
           // paint tab button
-          if h = ActivePage then
-            r3 := CalcActiveTabRect(r2)
-          else
-            DrawTab(h, r2, h = ActivePage);
-          // paint text on non-active tabs
-          if h <> ActivePage then
+          if h.TabVisible then
           begin
-            Canvas.SetTextColor(h.TabTextColor);
-            Canvas.DrawText(r2.left+toffset, r2.Top, r2.Width, r2.Height, GetTabText(h.Text), lTxtFlags);
+            if h = ActivePage then
+            begin
+              r3 := CalcActiveTabRect(r2);
+              lActiveTabShown := True;
+            end
+            else
+            begin
+              DrawTab(h, r2, False);
+              // paint text on non-active tabs
+              Canvas.SetTextColor(h.TabTextColor);
+              Canvas.DrawText(r2.left+toffset, r2.Top, r2.Width, r2.Height, GetTabText(h.Text), lTxtFlags);
+            end;
+            r2.Top += r2.Height;
+            lp := r2.Top;
           end;
-          r2.Top += r2.Height;
-          lp := r2.Top;
           if h <> TfpgTabSheet(FPages.Last) then
             h := TfpgTabSheet(FPages[FPages.IndexOf(h)+1])
           else
@@ -1136,10 +1309,13 @@ begin
         fpgStyle.DrawPageControlBody(Canvas, r2);
 
         // Draw text of ActivePage, because we didn't before.
-        h := self.ActivePage;
-        DrawTab(h, r3, h = ActivePage);
-        ApplyCorrectTabTextColorToCanvas(h);
-        Canvas.DrawText(r3.left+toffset, r3.Top, r3.Width, r3.Height, ActivePage.Text, lTxtFlags);
+        if lActiveTabShown then
+        begin
+          h := self.ActivePage;
+          DrawTab(h, r3, True);
+          ApplyCorrectTabTextColorToCanvas(h);
+          Canvas.DrawText(r3.left+toffset, r3.Top, r3.Width, r3.Height, ActivePage.Text, lTxtFlags);
+        end;
       end;
   end; { case }
 
@@ -1223,26 +1399,16 @@ end;
 
 procedure TfpgPageControl.HandleKeyPress(var keycode: word;
   var shiftstate: TShiftState; var consumed: boolean);
-var
-  i: integer;
 begin
-  i := ActivePageIndex;
-
   if (shiftstate = [ssCtrl]) and (keycode = keyTab) then
   begin
     consumed := True;
-    if ActivePage <> TfpgTabSheet(FPages.Last) then
-      ActivePage := TfpgTabSheet(FPages[i+1])
-    else
-      ActivePage := TfpgTabSheet(FPages.First); // loop back to the front
+    SelectNextPage(True);   // wraps back to the front
   end
   else if (shiftstate = [ssCtrl, ssShift]) and (keycode = keyTab) then
   begin
     consumed := True;
-    if ActivePage <> TfpgTabSheet(FPages.First) then
-      ActivePage := TfpgTabSheet(FPages[i-1])
-    else
-      ActivePage := TfpgTabSheet(FPages.Last);  // loop back to the end
+    SelectNextPage(False);  // wraps back to the end
   end;
 
   if not consumed then
@@ -1257,34 +1423,9 @@ begin
     Exit;
   end;
 
-  if TabPosition in [tpTop, tpBottom] then
-  begin
-    if delta > 0 then  { scroll right }
-    begin
-      if TfpgTabSheet(FPages.Last) <> FFirstTabButton then
-        FFirstTabButton := TfpgTabSheet(FPages[FPages.IndexOf(FFirstTabButton)+1]);
-    end
-    else               { scroll left }
-    begin
-      if TfpgTabSheet(FPages.First) <> FFirstTabButton then
-        FFirstTabButton := TfpgTabSheet(FPages[FPages.IndexOf(FFirstTabButton)-1]);
-    end;
-  end
-  else if TabPosition in [tpLeft, tpRight] then
-  begin
-    if delta > 0 then  { scroll down }
-    begin
-      if TfpgTabSheet(FPages.Last) <> FFirstTabButton then
-        FFirstTabButton := TfpgTabSheet(FPages[FPages.IndexOf(FFirstTabButton)+1]);
-    end
-    else               { scroll up }
-    begin
-      if TfpgTabSheet(FPages.First) <> FFirstTabButton then
-        FFirstTabButton := TfpgTabSheet(FPages[FPages.IndexOf(FFirstTabButton)-1]);
-    end;
-  end;
-
-  RePaint;
+  { delta > 0 scrolls right (horizontal strip) or down (vertical strip) }
+  if EffectiveTabPosition <> tpNone then
+    ScrollTabs(delta > 0);
 end;
 
 procedure TfpgPageControl.HandleAlignments(const dwidth, dheight: TfpgCoord);
@@ -1372,12 +1513,16 @@ var
   bw: integer;  // button width
   bh: integer;  // button height
   p1, p2: integer;    // tab boundaries for mouse click to take affect
+  lTabPos: TfpgTabPosition;
 begin
   Result := nil;
+  lTabPos := EffectiveTabPosition;
+  if lTabPos = tpNone then
+    Exit; { no tab strip, so no tabs to hit }
   h := TfpgTabSheet(FPages.First);
   lp := FMargin;
 
-  case TabPosition of
+  case lTabPos of
     tpTop:
       begin
         p1 := FMargin;
@@ -1403,7 +1548,7 @@ begin
       end;
   end;
 
-  if TabPosition in [tpTop, tpBottom] then
+  if lTabPos in [tpTop, tpBottom] then
   begin
     if MaxButtonWidthSum > (ActualWidth-(FMargin*2)) then
       h := FFirstTabButton;
@@ -1411,13 +1556,16 @@ begin
     begin
        while h <> nil do
        begin
-          bw := ButtonWidth(h.Text);  // initialize button width
-          if (x > lp) and (x < lp + bw) then
+          if h.TabVisible then
           begin
-            Result := h;
-            exit;
-          end;  { if }
-          lp := lp + bw;
+            bw := ButtonWidth(h.Text);  // initialize button width
+            if (x > lp) and (x < lp + bw) then
+            begin
+              Result := h;
+              exit;
+            end;  { if }
+            lp := lp + bw;
+          end;
           if h <> TfpgTabSheet(FPages.Last) then
             h := TfpgTabSheet(FPages[FPages.IndexOf(h)+1])
           else
@@ -1426,7 +1574,7 @@ begin
     end;  { if }
   end;
 
-  if TabPosition in [tpLeft, tpRight] then
+  if lTabPos in [tpLeft, tpRight] then
   begin
     bh := ButtonHeight;  // initialize button height
     if MaxButtonHeightSum > (ActualHeight-(FMargin*2)) then
@@ -1435,12 +1583,15 @@ begin
     begin
       while h <> nil do
       begin
-        if (y > lp) and (y < lp + bh) then
+        if h.TabVisible then
         begin
-          Result := h;
-          exit;
-        end;  { if }
-        lp := lp + bh;
+          if (y > lp) and (y < lp + bh) then
+          begin
+            Result := h;
+            exit;
+          end;  { if }
+          lp := lp + bh;
+        end;
         if h <> TfpgTabSheet(FPages.Last) then
           h := TfpgTabSheet(FPages[FPages.IndexOf(h)+1])
         else

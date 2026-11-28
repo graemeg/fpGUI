@@ -39,6 +39,7 @@ uses
   tccanvasblit,
   tchybridcanvasscale,
   tcspinedit,
+  tcpagecontrol,
   tcwraptext,
   tctimer,
   tcmsgcoalesce,
