@@ -7,6 +7,8 @@
 
   <build>
     <packaging>pom</packaging>
+    <!-- build independent modules in parallel, on half the CPU cores; -T on the command line overrides it -->
+    <threads>0.5C</threads>
   </build>
 
   <!-- fpGUI is built with Free Pascal; every module inherits this -->
