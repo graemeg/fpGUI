@@ -42,6 +42,7 @@ type
     FBufHeight: Integer;
     FDisplayDepth: Integer;
     FDefaultScreen: Integer;
+    function  BlitToWindow(x, y, w, h: TfpgCoord): Boolean;
   public
     constructor Create;
     destructor Destroy; override;
@@ -200,11 +201,13 @@ begin
   FBufHeight := 0;
 end;
 
-procedure TX11BufferManager.PutBufferToScreen(x, y, w, h: TfpgCoord);
+{ Copies the buffer region to the window. Returns False if nothing was copied. }
+function TX11BufferManager.BlitToWindow(x, y, w, h: TfpgCoord): Boolean;
 var
   gc: TGC;
   GcValues: TXGcValues;
 begin
+  Result := False;
   if (FWinHandle <= 0) or (FDisplay = nil) or not BufferAllocated then
     Exit;
   if (w < 1) or (h < 1) then
@@ -233,14 +236,25 @@ begin
   end;
 
   if XErrorOccurred then
-    FWinHandle := 0;  { Mark as invalid so we don't try again }
+    FWinHandle := 0  { Mark as invalid so we don't try again }
+  else
+    Result := True;
+end;
+
+procedure TX11BufferManager.PutBufferToScreen(x, y, w, h: TfpgCoord);
+begin
+  { A freshly painted frame is on screen: acknowledge a pending
+    _NET_WM_SYNC_REQUEST (interactive resize). RestoreFromBuffer does not
+    do this - after a resize, Expose may still show the old buffer. }
+  if BlitToWindow(x, y, w, h) then
+    fpgX11WindowFramePresented(FWinHandle);
 end;
 
 procedure TX11BufferManager.RestoreFromBuffer(const ARect: TfpgRect);
 begin
   if (ARect.Width < 1) or (ARect.Height < 1) then
     Exit;
-  PutBufferToScreen(ARect.Left, ARect.Top, ARect.Width, ARect.Height);
+  BlitToWindow(ARect.Left, ARect.Top, ARect.Width, ARect.Height);
 end;
 
 

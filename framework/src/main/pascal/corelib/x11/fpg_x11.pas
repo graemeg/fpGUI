@@ -529,6 +529,12 @@ function fpgX11Display: PXDisplay;
 function fpgX11Screen: integer;
 function fpgX11DisplayDepth: integer;
 
+{ Call after a new frame has been copied to the top-level window AWinHandle.
+  Acknowledges a pending _NET_WM_SYNC_REQUEST from the window manager (if any),
+  so an interactive resize can continue. Without the acknowledgement KWin waits
+  10 seconds for every resize step and then disables syncing for the window. }
+procedure fpgX11WindowFramePresented(AWinHandle: TfpgWinHandle);
+
 
 implementation
 
@@ -796,6 +802,15 @@ begin
   DebugLnFmt('fpGUI/X11: FindWindowByBackupHandle failed to find <%s>', [IntToHex(wh, 9)]);
   {$ENDIF}
   Result := nil;
+end;
+
+procedure fpgX11WindowFramePresented(AWinHandle: TfpgWinHandle);
+var
+  w: TfpgX11Window;
+begin
+  w := FindWindowByHandle(AWinHandle);
+  if w <> nil then
+    w.TriggerSyncCounter;
 end;
 
 function GetXEventName(Event: longint): string;
@@ -3837,8 +3852,12 @@ end;
 
 procedure TfpgX11Window.TriggerSyncCounter;
 begin
-  if FHasSyncValue then
+  if FHasSyncValue and (FSyncCounter > 0) then
+  begin
     XSyncSetCounter(xapplication.Display, FSyncCounter, FSyncValue);
+    { Send it now: the window manager is blocked on this value. }
+    XFlush(xapplication.Display);
+  end;
   FHasSyncValue:=False;
 end;
 
