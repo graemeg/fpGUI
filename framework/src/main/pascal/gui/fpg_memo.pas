@@ -1186,6 +1186,8 @@ begin
   lnum := FFirstLine + (y - FSideMargin) div LineHeight;
   if lnum > (LineCount-1) then
     lnum := LineCount-1;
+  if lnum < 0 then  // above the first line, or no lines yet
+    lnum := 0;
   ACursorLine := lnum;
   ACursorPos  := CurPosByX(X, GetLineText(lnum));
 end;
