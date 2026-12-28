@@ -64,6 +64,7 @@ type
     procedure EnsureWindowAttached;
     procedure AttachAgg;
     procedure BlitScaled(AImg: TfpgImageBase; ARx, ARy, ARw, ARh, ASrcX, ASrcY: Integer);
+    procedure ArcPath(x, y, w, h: TfpgCoord; a1, a2: double; APie: Boolean);
   protected
     { Text rendering — into buffer via glyph cache }
     procedure DoDrawString(x, y: TfpgCoord; const txt: string); override;
@@ -119,6 +120,7 @@ var
 implementation
 
 uses
+  Math,
   agg_color,
   agg_basics,
   fpg_main;
@@ -641,28 +643,52 @@ begin
   end;
 end;
 
-procedure THybridCanvas.DoDrawArc(x, y, w, h: TfpgCoord; a1, a2: double);
+{ The angles are degrees, counter-clockwise from 3 o'clock. a2 is the extent of
+  the arc and may be negative. Agg2D.arc uses radians and an end angle, and with
+  noFill or noLine the next shape loses its color, so the path is made here. }
+procedure THybridCanvas.ArcPath(x, y, w, h: TfpgCoord; a1, a2: double; APie: Boolean);
 var
   cx, cy, rx, ry: double;
+  a, step: double;
+  i, n: integer;
 begin
   cx := x + FDeltaX + w / 2.0;
   cy := y + FDeltaY + h / 2.0;
   rx := w / 2.0;
   ry := h / 2.0;
-  FAgg.noFill;
-  FAgg.arc(cx, cy, rx, ry, a1, a1 + a2);
+  a2 := EnsureRange(a2, -360.0, 360.0);
+  n := Max(1, Ceil(Abs(a2) / 90));  // arcTo needs less than half a circle
+  a := DegToRad(a1);
+  step := DegToRad(a2 / n);
+
+  FAgg.resetPath;
+  FAgg.moveTo(cx + rx * Cos(a), cy - ry * Sin(a));
+  for i := 1 to n do
+    FAgg.arcTo(rx, ry, 0, False, a2 < 0,
+        cx + rx * Cos(a + i * step), cy - ry * Sin(a + i * step));
+  if Abs(a2) = 360 then
+    FAgg.closePolygon
+  else if APie then
+  begin
+    FAgg.lineTo(cx, cy);
+    FAgg.closePolygon;
+  end;
+end;
+
+procedure THybridCanvas.DoDrawArc(x, y, w, h: TfpgCoord; a1, a2: double);
+begin
+  if (w < 1) or (h < 1) or (a2 = 0) then
+    Exit; // nothing to draw
+  ArcPath(x, y, w, h, a1, a2, False);
+  FAgg.drawPath(StrokeOnly);
 end;
 
 procedure THybridCanvas.DoFillArc(x, y, w, h: TfpgCoord; a1, a2: double);
-var
-  cx, cy, rx, ry: double;
 begin
-  cx := x + FDeltaX + w / 2.0;
-  cy := y + FDeltaY + h / 2.0;
-  rx := w / 2.0;
-  ry := h / 2.0;
-  FAgg.noLine;
-  FAgg.arc(cx, cy, rx, ry, a1, a1 + a2);
+  if (w < 1) or (h < 1) or (a2 = 0) then
+    Exit; // nothing to draw
+  ArcPath(x, y, w, h, a1, a2, True);
+  FAgg.drawPath(FillOnly);
 end;
 
 procedure THybridCanvas.DoDrawPolygon(const Points: array of TPoint);
