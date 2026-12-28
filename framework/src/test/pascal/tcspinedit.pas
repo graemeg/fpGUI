@@ -18,7 +18,7 @@ interface
 
 uses
   fpcunit, testregistry,
-  fpg_spinedit, fpg_edit;
+  fpg_spinedit, fpg_edit, fpg_button;
 
 type
   TTestSpinEditExit = class(TTestCase)
@@ -78,6 +78,66 @@ type
     procedure TestValueBelowMinClampsToMin;
     { OnChange fires once when the value is clamped to a bound. }
     procedure TestOnChangeFiresWhenValueClamped;
+  end;
+
+  { The up and down buttons do not take the focus from the text, so EditExit
+    does not run before them. They must use the typed number too. }
+  TTestSpinEditButtons = class(TTestCase)
+  private
+    FSpin: TfpgSpinEdit;
+    FChangeCount: integer;
+    procedure ChangeHandler(Sender: TObject);
+    function  InnerEdit: TfpgEditInteger;
+    function  Button(const AUp: Boolean): TfpgButton;
+    procedure Click(const AUp: Boolean);
+    procedure PressKey(const AKey: word);
+    procedure CheckValue(const AExpected: integer);
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure TestUpUsesTypedText;
+    procedure TestDownUsesTypedText;
+    procedure TestDownAfterTextAboveMax;
+    procedure TestKeyUpUsesTypedText;
+    procedure TestKeyDownUsesTypedText;
+    { A button that was disabled at the limit works again after typing. }
+    procedure TestTypingEnablesButtons;
+    procedure TestTypingTheLimitDisablesButton;
+    { Typing alone does not change the value. }
+    procedure TestTypingDoesNotChangeValue;
+    { Without typing, one click is one change. }
+    procedure TestOneChangePerClick;
+  end;
+
+  { The up and down buttons do not take the focus from the text, so EditExit
+    does not run before them. They must use the typed number too. }
+  TTestSpinEditFloatButtons = class(TTestCase)
+  private
+    FSpin: TfpgSpinEditFloat;
+    FChangeCount: integer;
+    procedure ChangeHandler(Sender: TObject);
+    function  InnerEdit: TfpgEditFloat;
+    function  Button(const AUp: Boolean): TfpgButton;
+    procedure Click(const AUp: Boolean);
+    procedure PressKey(const AKey: word);
+    procedure CheckValue(const AExpected: integer);
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure TestUpUsesTypedText;
+    procedure TestDownUsesTypedText;
+    procedure TestDownAfterTextAboveMax;
+    procedure TestKeyUpUsesTypedText;
+    procedure TestKeyDownUsesTypedText;
+    { A button that was disabled at the limit works again after typing. }
+    procedure TestTypingEnablesButtons;
+    procedure TestTypingTheLimitDisablesButton;
+    { Typing alone does not change the value. }
+    procedure TestTypingDoesNotChangeValue;
+    { Without typing, one click is one change. }
+    procedure TestOneChangePerClick;
   end;
 
 implementation
@@ -308,8 +368,320 @@ begin
 end;
 
 
+{ TTestSpinEditButtons }
+
+procedure TTestSpinEditButtons.SetUp;
+begin
+  if not fpgApplication.IsInitialized then
+    fpgApplication.Initialize;
+  FSpin := TfpgSpinEdit.Create(nil);
+  FSpin.MaxValue := 100;
+  FChangeCount := 0;
+end;
+
+procedure TTestSpinEditButtons.TearDown;
+begin
+  FSpin.Free;
+end;
+
+procedure TTestSpinEditButtons.ChangeHandler(Sender: TObject);
+begin
+  Inc(FChangeCount);
+end;
+
+function TTestSpinEditButtons.InnerEdit: TfpgEditInteger;
+var
+  i: integer;
+begin
+  Result := nil;
+  for i := 0 to FSpin.ComponentCount-1 do
+    if FSpin.Components[i] is TfpgEditInteger then
+      Exit(TfpgEditInteger(FSpin.Components[i]));
+  Fail('no internal edit');
+end;
+
+{ the up button is created first }
+function TTestSpinEditButtons.Button(const AUp: Boolean): TfpgButton;
+var
+  i: integer;
+  first: Boolean;
+begin
+  Result := nil;
+  first := True;
+  for i := 0 to FSpin.ComponentCount-1 do
+    if FSpin.Components[i] is TfpgButton then
+    begin
+      if first = AUp then
+        Exit(TfpgButton(FSpin.Components[i]));
+      first := False;
+    end;
+  Fail('no internal button');
+end;
+
+{ the events of a real click, in the same order }
+procedure TTestSpinEditButtons.Click(const AUp: Boolean);
+var
+  btn: TfpgButton;
+begin
+  btn := Button(AUp);
+  if not btn.Enabled then
+    Exit;
+  btn.OnMouseDown(btn, mbLeft, [], Point(2, 2));
+  btn.OnMouseUp(btn, mbLeft, [], Point(2, 2));
+  btn.OnClick(btn);
+end;
+
+procedure TTestSpinEditButtons.PressKey(const AKey: word);
+var
+  keycode: word;
+  shift: TShiftState;
+  consumed: Boolean;
+begin
+  keycode := AKey;
+  shift := [];
+  consumed := False;
+  TSpinEditAccess(FSpin).EditKeyPress(nil, keycode, shift, consumed);
+end;
+
+procedure TTestSpinEditButtons.CheckValue(const AExpected: integer);
+begin
+  AssertEquals('value', AExpected, FSpin.Value);
+end;
+
+procedure TTestSpinEditButtons.TestUpUsesTypedText;
+begin
+  InnerEdit.Text := '50';
+  Click(True);
+  CheckValue(51);
+end;
+
+procedure TTestSpinEditButtons.TestDownUsesTypedText;
+begin
+  FSpin.Value := 10;
+  InnerEdit.Text := '50';
+  Click(False);
+  CheckValue(49);
+end;
+
+procedure TTestSpinEditButtons.TestDownAfterTextAboveMax;
+begin
+  FSpin.Value := 10;
+  InnerEdit.Text := '150';
+  Click(False);
+  CheckValue(99);
+end;
+
+procedure TTestSpinEditButtons.TestKeyUpUsesTypedText;
+begin
+  InnerEdit.Text := '50';
+  PressKey(keyUp);
+  CheckValue(51);
+end;
+
+procedure TTestSpinEditButtons.TestKeyDownUsesTypedText;
+begin
+  FSpin.Value := 10;
+  InnerEdit.Text := '50';
+  PressKey(keyDown);
+  CheckValue(49);
+end;
+
+procedure TTestSpinEditButtons.TestTypingEnablesButtons;
+begin
+  FSpin.Value := 100;
+  AssertFalse('up at the maximum', Button(True).Enabled);
+  InnerEdit.Text := '50';
+  AssertTrue('up after typing', Button(True).Enabled);
+  Click(True);
+  CheckValue(51);
+end;
+
+procedure TTestSpinEditButtons.TestTypingTheLimitDisablesButton;
+begin
+  FSpin.Value := 50;
+  InnerEdit.Text := '100';
+  AssertFalse('up', Button(True).Enabled);
+  AssertTrue('down', Button(False).Enabled);
+end;
+
+procedure TTestSpinEditButtons.TestTypingDoesNotChangeValue;
+begin
+  FSpin.Value := 10;
+  FSpin.OnChange := @ChangeHandler;
+  InnerEdit.Text := '50';
+  CheckValue(10);
+  AssertEquals('change count', 0, FChangeCount);
+end;
+
+procedure TTestSpinEditButtons.TestOneChangePerClick;
+begin
+  FSpin.Value := 10;
+  FSpin.OnChange := @ChangeHandler;
+  Click(True);
+  CheckValue(11);
+  AssertEquals('change count', 1, FChangeCount);
+end;
+
+
+{ TTestSpinEditFloatButtons }
+
+procedure TTestSpinEditFloatButtons.SetUp;
+begin
+  if not fpgApplication.IsInitialized then
+    fpgApplication.Initialize;
+  FSpin := TfpgSpinEditFloat.Create(nil);
+  FSpin.MaxValue := 100;
+  FChangeCount := 0;
+end;
+
+procedure TTestSpinEditFloatButtons.TearDown;
+begin
+  FSpin.Free;
+end;
+
+procedure TTestSpinEditFloatButtons.ChangeHandler(Sender: TObject);
+begin
+  Inc(FChangeCount);
+end;
+
+function TTestSpinEditFloatButtons.InnerEdit: TfpgEditFloat;
+var
+  i: integer;
+begin
+  Result := nil;
+  for i := 0 to FSpin.ComponentCount-1 do
+    if FSpin.Components[i] is TfpgEditFloat then
+      Exit(TfpgEditFloat(FSpin.Components[i]));
+  Fail('no internal edit');
+end;
+
+{ the up button is created first }
+function TTestSpinEditFloatButtons.Button(const AUp: Boolean): TfpgButton;
+var
+  i: integer;
+  first: Boolean;
+begin
+  Result := nil;
+  first := True;
+  for i := 0 to FSpin.ComponentCount-1 do
+    if FSpin.Components[i] is TfpgButton then
+    begin
+      if first = AUp then
+        Exit(TfpgButton(FSpin.Components[i]));
+      first := False;
+    end;
+  Fail('no internal button');
+end;
+
+{ the events of a real click, in the same order }
+procedure TTestSpinEditFloatButtons.Click(const AUp: Boolean);
+var
+  btn: TfpgButton;
+begin
+  btn := Button(AUp);
+  if not btn.Enabled then
+    Exit;
+  btn.OnMouseDown(btn, mbLeft, [], Point(2, 2));
+  btn.OnMouseUp(btn, mbLeft, [], Point(2, 2));
+  btn.OnClick(btn);
+end;
+
+procedure TTestSpinEditFloatButtons.PressKey(const AKey: word);
+var
+  keycode: word;
+  shift: TShiftState;
+  consumed: Boolean;
+begin
+  keycode := AKey;
+  shift := [];
+  consumed := False;
+  TSpinEditFloatAccess(FSpin).EditKeyPress(nil, keycode, shift, consumed);
+end;
+
+procedure TTestSpinEditFloatButtons.CheckValue(const AExpected: integer);
+begin
+  AssertEquals('value', AExpected, FSpin.Value, 0.001);
+end;
+
+procedure TTestSpinEditFloatButtons.TestUpUsesTypedText;
+begin
+  InnerEdit.Text := '50';
+  Click(True);
+  CheckValue(51);
+end;
+
+procedure TTestSpinEditFloatButtons.TestDownUsesTypedText;
+begin
+  FSpin.Value := 10;
+  InnerEdit.Text := '50';
+  Click(False);
+  CheckValue(49);
+end;
+
+procedure TTestSpinEditFloatButtons.TestDownAfterTextAboveMax;
+begin
+  FSpin.Value := 10;
+  InnerEdit.Text := '150';
+  Click(False);
+  CheckValue(99);
+end;
+
+procedure TTestSpinEditFloatButtons.TestKeyUpUsesTypedText;
+begin
+  InnerEdit.Text := '50';
+  PressKey(keyUp);
+  CheckValue(51);
+end;
+
+procedure TTestSpinEditFloatButtons.TestKeyDownUsesTypedText;
+begin
+  FSpin.Value := 10;
+  InnerEdit.Text := '50';
+  PressKey(keyDown);
+  CheckValue(49);
+end;
+
+procedure TTestSpinEditFloatButtons.TestTypingEnablesButtons;
+begin
+  FSpin.Value := 100;
+  AssertFalse('up at the maximum', Button(True).Enabled);
+  InnerEdit.Text := '50';
+  AssertTrue('up after typing', Button(True).Enabled);
+  Click(True);
+  CheckValue(51);
+end;
+
+procedure TTestSpinEditFloatButtons.TestTypingTheLimitDisablesButton;
+begin
+  FSpin.Value := 50;
+  InnerEdit.Text := '100';
+  AssertFalse('up', Button(True).Enabled);
+  AssertTrue('down', Button(False).Enabled);
+end;
+
+procedure TTestSpinEditFloatButtons.TestTypingDoesNotChangeValue;
+begin
+  FSpin.Value := 10;
+  FSpin.OnChange := @ChangeHandler;
+  InnerEdit.Text := '50';
+  CheckValue(10);
+  AssertEquals('change count', 0, FChangeCount);
+end;
+
+procedure TTestSpinEditFloatButtons.TestOneChangePerClick;
+begin
+  FSpin.Value := 10;
+  FSpin.OnChange := @ChangeHandler;
+  Click(True);
+  CheckValue(11);
+  AssertEquals('change count', 1, FChangeCount);
+end;
+
+
 initialization
   RegisterTest(TTestSpinEditExit);
   RegisterTest(TTestSpinEditFloatExit);
+  RegisterTest(TTestSpinEditButtons);
+  RegisterTest(TTestSpinEditFloatButtons);
 
 end.
