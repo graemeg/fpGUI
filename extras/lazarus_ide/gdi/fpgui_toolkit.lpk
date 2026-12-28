@@ -23,9 +23,6 @@
           <OptimizationLevel Value="0"/>
         </Optimizations>
       </CodeGeneration>
-      <Other>
-        <CustomOptions Value="-dAggCanvasX"/>
-      </Other>
     </CompilerOptions>
     <Description Value="fpGUI Toolkit"/>
     <License Value="LGPL 2 with static linking exception."/>

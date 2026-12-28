@@ -607,7 +607,6 @@ makeoptions=10
  -gt
  -gc
  -Criot
- -dAggCanvas
 reversepathorder=0
 makeoptpurpose=10
  
