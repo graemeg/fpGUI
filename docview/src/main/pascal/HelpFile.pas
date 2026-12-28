@@ -508,6 +508,11 @@ begin
     raise EHelpFileException.Create( FileErrorInvalidHeader );
   end;
 
+  if not IsSupportedHelpFileVersion(_pHeader^.version_hi, _pHeader^.version_lo) then
+    raise EUnsupportedHelpFileVersionException.CreateFmt(
+      'The file version %d.%d is not currently supported.',
+      [_pHeader^.version_hi, _pHeader^.version_lo]);
+
   _Title := _pHeader^.Title;
 
   if _pHeader^.extstart > 0 then

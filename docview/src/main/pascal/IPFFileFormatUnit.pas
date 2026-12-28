@@ -42,6 +42,8 @@ type
   EHelpFileException = class( Exception )
   end;
 
+  EUnsupportedHelpFileVersionException = class( EHelpFileException )
+  end;
 
   EWindowsHelpFormatException = class( Exception )
   end;
@@ -284,6 +286,9 @@ const
   HPART_GLOBAL_HDREF = 16;
   HPART_GLOBAL_PT_HDREF = 17;
 
+// DocView only supports INF/HLP files with format versions 2.0, 2.1 and 2.2.
+function IsSupportedHelpFileVersion( VersionHi, VersionLo: uint8 ): boolean;
+
 // -----------------------------------------------------------
 // Operations on Int32 arrays, used for searching
 // These could be optimised heavily if needed.
@@ -349,6 +354,12 @@ function OrAllUInt32Array( pArray: UInt32ArrayPointer;
 
 
 Implementation
+
+
+function IsSupportedHelpFileVersion( VersionHi, VersionLo: uint8 ): boolean;
+begin
+  Result := (VersionHi = 2) and (VersionLo <= 2);
+end;
 
 
 // Operations on int32 arrays

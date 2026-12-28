@@ -11,7 +11,8 @@ uses
   Classes,
   SysUtils,
   consoletestrunner,
-  tcsearchtable;
+  tcsearchtable,
+  tchelpfileversion;
 
 var
   Application: TTestRunner;
