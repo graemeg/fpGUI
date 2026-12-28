@@ -38,6 +38,7 @@ uses
   tcmig_quickstart,
   tccanvasblit,
   tchybridcanvasscale,
+  tchybridcanvasarc,
   tcmemo,
   tcspinedit,
   tcpagecontrol,

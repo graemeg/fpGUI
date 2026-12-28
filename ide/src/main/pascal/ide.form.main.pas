@@ -2221,11 +2221,11 @@ begin
   ACanvas.SetColor(clRed);
   if FBreakpoints.GetItem(Idx).Enabled then
     { Enabled — filled red circle }
-    ACanvas.FillArc(CX - R, CY - R, R * 2, R * 2, 0, 2 * Pi)
+    ACanvas.FillArc(CX - R, CY - R, R * 2, R * 2, 0, 360)
   else
   begin
     { Disabled — red circle outline only }
-    ACanvas.DrawArc(CX - R, CY - R, R * 2, R * 2, 0, 2 * Pi);
+    ACanvas.DrawArc(CX - R, CY - R, R * 2, R * 2, 0, 360);
   end;
 end;
 
