@@ -40,6 +40,7 @@ uses
   tchybridcanvasscale,
   tcmemo,
   tcspinedit,
+  tctoggle,
   tcpagecontrol,
   tcwraptext,
   tctimer,
