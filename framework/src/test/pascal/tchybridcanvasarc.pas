@@ -49,6 +49,13 @@ type
     procedure TestDrawOutlineIsCrisp;
     procedure TestDrawOutlineStaysInsideBox;
     procedure TestDrawSmallestOutline;
+    procedure TestFillEllipse;
+    procedure TestDrawEllipse;
+    { A partial fill goes through the center, it is not closed with a chord. }
+    procedure TestFillIsPie;
+    procedure TestStartAngleOutsideCircle;
+    { More than a whole circle is the same as a whole circle. }
+    procedure TestExtentBeyondCircle;
   end;
 
 implementation
@@ -214,6 +221,68 @@ procedure TTestHybridCanvasArc.TestDrawSmallestOutline;
 begin
   FCanvas.DrawArc(10, 10, 1, 1, 0, 360);
   AssertTrue('a 1 x 1 outline is a dot', Red(10, 10) > 128);
+end;
+
+procedure TTestHybridCanvasArc.TestFillEllipse;
+begin
+  FCanvas.FillArc(10, 20, 40, 20, 0, 360);
+  AssertEquals('near the left end', 255, Red(13, 30));
+  AssertEquals('near the right end', 255, Red(46, 30));
+  AssertEquals('near the top', 255, Red(30, 22));
+  AssertEquals('near the bottom', 255, Red(30, 37));
+  AssertEquals('above', 0, Red(30, 18));
+  AssertEquals('below', 0, Red(30, 41));
+end;
+
+procedure TTestHybridCanvasArc.TestDrawEllipse;
+begin
+  FCanvas.DrawArc(10, 20, 40, 20, 0, 360);
+  AssertTrue('left', Red(10, 30) > 128);
+  AssertTrue('right', Red(49, 30) > 128);
+  AssertTrue('top', Red(30, 20) > 128);
+  AssertTrue('bottom', Red(30, 39) > 128);
+  AssertEquals('inside', 0, Red(30, 30));
+end;
+
+procedure TTestHybridCanvasArc.TestFillIsPie;
+begin
+  FCanvas.FillArc(10, 10, 40, 40, 0, 90);
+  { between the center and the chord from 3 to 12 o'clock }
+  AssertEquals('near the center', 255, Red(33, 26));
+end;
+
+procedure TTestHybridCanvasArc.TestStartAngleOutsideCircle;
+begin
+  FCanvas.FillArc(10, 10, 40, 40, 450, 90);
+  AssertEquals('450 is 90', '.X..', FilledQuarters);
+  FillChar(FBuf, SizeOf(FBuf), 0);
+  FCanvas.FillArc(10, 10, 40, 40, -90, 90);
+  AssertEquals('-90 is 270', '...X', FilledQuarters);
+end;
+
+procedure TTestHybridCanvasArc.TestExtentBeyondCircle;
+const
+  cExtent: array[1..2] of integer = (450, -450);
+var
+  whole: array[0..cSize * cSize - 1] of LongWord;
+  i: integer;
+begin
+  for i := 1 to 2 do
+  begin
+    FillChar(FBuf, SizeOf(FBuf), 0);
+    FCanvas.FillArc(10, 10, 40, 40, 0, 360 * cExtent[i] div 450);
+    whole := FBuf;
+    FillChar(FBuf, SizeOf(FBuf), 0);
+    FCanvas.FillArc(10, 10, 40, 40, 0, cExtent[i]);
+    AssertTrue('fill', CompareByte(whole, FBuf, SizeOf(FBuf)) = 0);
+
+    FillChar(FBuf, SizeOf(FBuf), 0);
+    FCanvas.DrawArc(10, 10, 40, 40, 0, 360 * cExtent[i] div 450);
+    whole := FBuf;
+    FillChar(FBuf, SizeOf(FBuf), 0);
+    FCanvas.DrawArc(10, 10, 40, 40, 0, cExtent[i]);
+    AssertTrue('outline', CompareByte(whole, FBuf, SizeOf(FBuf)) = 0);
+  end;
 end;
 
 initialization
