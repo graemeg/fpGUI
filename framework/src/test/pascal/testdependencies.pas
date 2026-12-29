@@ -40,6 +40,7 @@ uses
   tchybridcanvasscale,
   tchybridcanvasarc,
   tchybridcanvascolor,
+  tchybridcanvasimage,
   tcmemo,
   tcspinedit,
   tcpagecontrol,

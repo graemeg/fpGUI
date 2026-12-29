@@ -64,6 +64,7 @@ type
     procedure EnsureWindowAttached;
     procedure AttachAgg;
     procedure BlitScaled(AImg: TfpgImageBase; ARx, ARy, ARw, ARh, ASrcX, ASrcY: Integer);
+    procedure BlendImagePart(AImg: TfpgImageBase; ARx, ARy, ARw, ARh, ASrcX, ASrcY: Integer);
     procedure ArcPath(x, y, w, h: TfpgCoord; a1, a2: double; APie: Boolean);
   protected
     { Text rendering — into buffer via glyph cache }
@@ -474,6 +475,13 @@ begin
   if TfpgImage(img).ColorDepth <> 32 then
     Exit;
 
+  { Unscaled images need no interpolation: blend straight into the buffer }
+  if (FScale = 1) and (FBufData <> nil) then
+  begin
+    BlendImagePart(img, x + FDeltaX, y + FDeltaY, w, h, xi, yi);
+    Exit;
+  end;
+
   imgW := TfpgImage(img).Width;
   imgH := TfpgImage(img).Height;
   needFree := False;
@@ -529,6 +537,75 @@ begin
 
   if needFree then
     FreeMem(tempBuf);
+end;
+
+procedure THybridCanvas.BlendImagePart(AImg: TfpgImageBase; ARx, ARy, ARw, ARh,
+  ASrcX, ASrcY: Integer);
+var
+  cb: agg_2D.RectD;
+  x1, y1, x2, y2: Integer;
+  px, py, sx, sy: Integer;
+  src, dst: PLongWord;
+  maskRow: PByte;
+  maskLineLen: Integer;
+  s, d, a, ia: LongWord;
+begin
+  { Renders exactly what Agg2D.transformImage does for an unscaled image, but
+    without its rasteriser and bilinear filter, which cost over 10 times more
+    than the blending itself. }
+  cb := FAgg.clipBox;
+  { Clip to the image, the AggPas clip rect and the pixel buffer }
+  x1 := Max(Max(ARx, ARx - ASrcX), Max(Round(cb.x1), 0));
+  y1 := Max(Max(ARy, ARy - ASrcY), Max(Round(cb.y1), 0));
+  x2 := Min(Min(ARx + ARw, ARx - ASrcX + AImg.Width), Min(Round(cb.x2), FBufWidth));
+  y2 := Min(Min(ARy + ARh, ARy - ASrcY + AImg.Height), Min(Round(cb.y2), FBufHeight));
+  if (x2 <= x1) or (y2 <= y1) then
+    Exit;
+
+  { Mask format: 1 bit per pixel, MSB first, rows padded to 32-bit.
+    Bit = 1 means opaque, whatever the alpha of the pixel; bit = 0 means
+    transparent. }
+  maskRow := nil;
+  maskLineLen := ((AImg.Width + 31) div 32) * 4;
+
+  for py := y1 to y2 - 1 do
+  begin
+    sy := py - ARy + ASrcY;
+    sx := x1 - ARx + ASrcX;
+    src := PLongWord(AImg.ImageData) + sy * AImg.Width + sx;
+    dst := PLongWord(PByte(FBufData) + py * FBufStride) + x1;
+    if AImg.Masked and (AImg.MaskData <> nil) then
+      maskRow := PByte(AImg.MaskData) + sy * maskLineLen;
+
+    for px := x1 to x2 - 1 do
+    begin
+      s := src^;
+      if maskRow <> nil then
+      begin
+        if maskRow[sx shr 3] and ($80 shr (sx and 7)) <> 0 then
+          s := s or $FF000000
+        else
+          s := 0;
+        Inc(sx);
+      end;
+
+      a := s shr 24;
+      if a = 255 then
+        dst^ := s
+      else if a <> 0 then
+      begin
+        { Same arithmetic as blend_pix_bgra of AggPas. Red and blue are
+          calculated together: each result fits in 16 bits. }
+        d := dst^;
+        ia := 256 - a;
+        dst^ := ((((s and $00FF00FF) * a + (d and $00FF00FF) * ia) shr 8) and $00FF00FF)
+          or (((((s shr 8) and $FF) * a + ((d shr 8) and $FF) * ia)) and $0000FF00)
+          or ((a + (d shr 24) - ((a * (d shr 24) + 255) shr 8)) shl 24);
+      end;
+      Inc(src);
+      Inc(dst);
+    end;
+  end;
 end;
 
 procedure THybridCanvas.BlitScaled(AImg: TfpgImageBase; ARx, ARy, ARw, ARh,
