@@ -463,11 +463,7 @@ begin
     dlg.Text := dlg.WindowTitle;
     dlg.InformativeText := LineEnding + LineEnding
                            + 'This program uses ' + fpGUIName + ' version ' + fpGUI_Version
-                           {$IFDEF AggCanvas}
                            + ' (AggPas canvas)'
-                           {$ELSE}
-                           + ' (Native canvas)'
-                           {$ENDIF}
                            + '.'
                            + LineEnding + LineEnding
                            + fpGUIName + ' is intended for Open Source and Commercial applications. fpGUI '

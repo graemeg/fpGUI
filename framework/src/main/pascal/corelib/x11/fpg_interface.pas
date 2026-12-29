@@ -23,9 +23,7 @@ interface
 
 uses
   fpg_x11
-  {$ifdef AGGCanvas}
   , fpg_x11_buffer_manager
-  {$endif}
   ;
 
 type
@@ -48,7 +46,6 @@ type
 
 implementation
 
-{$ifdef AGGCanvas}
 uses
   fpg_hybrid_canvas,
   fpg_fontmanager,
@@ -57,7 +54,6 @@ uses
 initialization
   CreateBufferManager  := @CreateX11BufferManager;
   AggFontResourceClass := TfpgFreeTypeFontResource;
-{$endif}
 
 end.
 

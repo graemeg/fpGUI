@@ -585,9 +585,7 @@ implementation
 uses
   strutils,
   math,
-{$ifdef AGGCanvas}
   fpg_hybrid_canvas,
-{$endif}
 {$IFDEF GDEBUG}
   fpg_dbugintf,
 {$ENDIF}
@@ -3506,16 +3504,12 @@ initialization
   fpgImages       := nil;
   iCallTrace      := -1;
 
-{$ifdef AGGCanvas}
   { Hybrid canvas is available when platform buffer manager factories
     are registered (done in fpg_interface.pas initialization). }
   if Assigned(fpg_hybrid_canvas.CreateBufferManager) then
     DefaultCanvasClass := THybridCanvas
   else
     DefaultCanvasClass := TfpgCanvas;  { fallback if no buffer manager }
-{$else}
-  DefaultCanvasClass := TfpgCanvas;
-{$endif}
   {$IF FPC_FULLVERSION >= 30000}
   // This switches RTL, FCL and String data type to UTF-8. Many of fpg_utils functions will not be needed any more.
   DefaultSystemCodePage := CP_UTF8;

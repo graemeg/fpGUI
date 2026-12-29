@@ -2,16 +2,14 @@
 {$mode objfpc}{$H+}
 {$interfaces com}
 {$if defined(darwin)}
-  {$define AggCanvas}
   {$modeswitch objectivec1}
 {$endif}
 {$WARN 5024 off : Parameter "$1" not used}
 
 
-// The AggPas hybrid canvas is the default canvas on all platforms.
+// The AggPas hybrid canvas is the canvas on all platforms, there is no define for it.
 // Font rendering uses FreeType on Linux/FreeBSD/macOS (system library) and
 // the Win32 GDI TrueType engine on Windows (no external DLL required).
-{$define AggCanvas}
 
 
 // **** Feature specific defines ****

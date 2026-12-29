@@ -23,9 +23,7 @@ interface
 
 uses
   fpg_gdi
-  {$ifdef AGGCanvas}
   , fpg_gdi_buffer_manager
-  {$endif}
   ;
 
 type
@@ -48,7 +46,6 @@ type
 
 implementation
 
-{$ifdef AGGCanvas}
 uses
   fpg_hybrid_canvas,
   fpg_fontmanager,
@@ -57,7 +54,6 @@ uses
 initialization
   CreateBufferManager  := @CreateGDIBufferManager;
   AggFontResourceClass := TfpgGDIAggFontResource;
-{$endif}
 
 end.
 

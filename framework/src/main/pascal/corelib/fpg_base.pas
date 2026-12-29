@@ -3942,16 +3942,8 @@ procedure TfpgImageBase.CreateMaskFromSample(x, y: TfpgCoord);
 var
   p: ^longword;
   c: longword;
-  {$ifdef AGGCanvas}
   row, col: integer;
   n: longword;
-  {$else}
-  pmsk: ^byte;
-  linecnt: integer;
-  pixelcnt: integer;
-  bit: byte;
-  msklinelen: integer;
-  {$endif}
 begin
   if FColorDepth = 1 then
     Exit; //==>
@@ -3959,7 +3951,6 @@ begin
   if (FImageData = nil) then
     Exit; //==>
 
-{$ifdef AGGCanvas}
   p := FImageData;
   if x < 0 then
     Inc(p, FWidth - 1)
@@ -3982,61 +3973,6 @@ begin
         PLongWord(FImageData)[row * FWidth + col] := n and $00FFFFFF;
     end;
   end;
-
-{$else}
-
-  AllocateMask;
-  FMaskPoint := Point(x, y);
-
-  p := FImageData;
-  if x < 0 then
-    Inc(p, FWidth - 1)
-  else
-    Inc(p, x);
-  if y < 0 then
-    Inc(p, FWidth * (FHeight - 1))
-  else
-    Inc(p, FWidth * y);
-
-  c := p^;  // the sample
-
-  msklinelen := FWidth div 32;
-  if (FWidth and $1F) > 0 then
-    Inc(msklinelen);
-
-  msklinelen := msklinelen shl 2;
-
-  p       := FImageData;
-  linecnt := 0;
-
-  repeat
-    pixelcnt := 0;
-    bit      := $80;
-    pmsk     := FMaskData;
-    Inc(pmsk, linecnt * msklinelen);
-
-    repeat
-      if bit = $80 then
-        pmsk^ := 0;
-
-      if p^ <> c then
-        pmsk^ := pmsk^ or bit;
-
-      Inc(p);
-      Inc(pixelcnt);
-
-      if bit = 1 then
-      begin
-        bit := $80;
-        Inc(pmsk);
-      end
-      else
-        bit := bit shr 1;
-    until pixelcnt >= FWidth;
-
-    Inc(linecnt);
-  until linecnt >= FHeight;
-{$endif}
 end;
 
 procedure TfpgImageBase.UpdateImage;

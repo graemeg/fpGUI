@@ -23,9 +23,7 @@ interface
 
 uses
   fpg_cocoa
-  {$ifdef AGGCanvas}
   , fpg_cocoa_buffer_manager
-  {$endif}
   ;
 
 type
@@ -48,7 +46,6 @@ type
 
 implementation
 
-{$ifdef AGGCanvas}
 uses
   fpg_hybrid_canvas,
   fpg_fontmanager,
@@ -57,7 +54,6 @@ uses
 initialization
   CreateBufferManager  := @CreateCocoaBufferManager;
   AggFontResourceClass := TfpgFreeTypeFontResource;
-{$endif}
 
 end.
 
