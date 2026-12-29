@@ -295,7 +295,7 @@ end;
 
 procedure THybridCanvas.DoFillRectangle(x, y, w, h: TfpgCoord);
 var
-  fc: agg_2D.Color;
+  fc, lc: agg_2D.Color;
   rx, ry, rw, rh: TfpgCoord;
   cx1, cy1, cx2, cy2: TfpgCoord;
   cb: agg_2D.RectD;
@@ -358,6 +358,7 @@ begin
   else
   begin
     { Transparent or no buffer — fall through to AggPas for proper blending }
+    lc := FAgg.lineColor;
     FAgg.noLine;
     if FScale = 1 then
       FAgg.rectangle(x + FDeltaX, y + FDeltaY,
@@ -367,6 +368,7 @@ begin
         strokes only; the equivalent logical offset scales correctly }
       FAgg.rectangle(x + FDeltaX + 0.5, y + FDeltaY + 0.5,
                      x + FDeltaX + w - 0.5, y + FDeltaY + h - 0.5, False);
+    FAgg.lineColor(lc);  // the next shape needs it
   end;
 end;
 
@@ -432,10 +434,14 @@ begin
 end;
 
 procedure THybridCanvas.DoDrawRectangle(x, y, w, h: TfpgCoord);
+var
+  fc: agg_2D.Color;
 begin
+  fc := FAgg.fillColor;
   FAgg.noFill;
   FAgg.rectangle(x + FDeltaX + 0.5, y + FDeltaY + 0.5,
                  x + FDeltaX + w - 1.5, y + FDeltaY + h - 1.5, False);
+  FAgg.fillColor(fc);  // the next shape needs it
 end;
 
 procedure THybridCanvas.DoDrawLine(x1, y1, x2, y2: TfpgCoord);
@@ -770,8 +776,10 @@ end;
 
 procedure THybridCanvas.GradientFill(ARect: TfpgRect; AStart, AStop: TfpgColor; ADirection: TGradientDirection);
 var
-  c1, c2: agg_2D.Color;
+  c1, c2, fc, lc: agg_2D.Color;
 begin
+  fc := FAgg.fillColor;
+  lc := FAgg.lineColor;
   c1 := fpgColorToAgg(AStart);
   c2 := fpgColorToAgg(AStop);
   if ADirection = gdVertical then
@@ -786,6 +794,9 @@ begin
   FAgg.rectangle(
     ARect.Left + FDeltaX, ARect.Top + FDeltaY,
     ARect.Right + FDeltaX, ARect.Bottom + FDeltaY, True);
+  { the next shape needs the colors, fillColor also ends the gradient }
+  FAgg.fillColor(fc);
+  FAgg.lineColor(lc);
 end;
 
 

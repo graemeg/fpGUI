@@ -39,6 +39,7 @@ uses
   tccanvasblit,
   tchybridcanvasscale,
   tchybridcanvasarc,
+  tchybridcanvascolor,
   tcmemo,
   tcspinedit,
   tcpagecontrol,
