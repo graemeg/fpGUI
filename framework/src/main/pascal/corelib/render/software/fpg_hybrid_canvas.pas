@@ -81,6 +81,7 @@ type
     procedure DoDrawLine(x1, y1, x2, y2: TfpgCoord); override;
     procedure DoDrawImagePart(x, y: TfpgCoord; img: TfpgImageBase; xi, yi, w, h: integer); override;
     procedure DoBlitImagePart(x, y: TfpgCoord; img: TfpgImageBase; xi, yi, w, h: integer); override;
+    procedure DoDrawStretchedImage(x, y: TfpgCoord; img: TfpgImageBase); override;
     procedure DoDrawArc(x, y, w, h: TfpgCoord; a1, a2: double); override;
     procedure DoFillArc(x, y, w, h: TfpgCoord; a1, a2: double); override;
     procedure DoDrawPolygon(const Points: array of TPoint); override;
@@ -545,6 +546,7 @@ var
   cb: agg_2D.RectD;
   x1, y1, x2, y2: Integer;
   px, py, sx, sy: Integer;
+  ox, oy, sub: Integer;
   src, dst: PLongWord;
   maskRow: PByte;
   maskLineLen: Integer;
@@ -552,13 +554,16 @@ var
 begin
   { Renders exactly what Agg2D.transformImage does for an unscaled image, but
     without its rasteriser and bilinear filter, which cost over 10 times more
-    than the blending itself. }
+    than the blending itself. On a scaled buffer each image pixel fills an
+    FScale x FScale block of device pixels. ARx..ARh are logical units. }
   cb := FAgg.clipBox;
   { Clip to the image, the AggPas clip rect and the pixel buffer }
-  x1 := Max(Max(ARx, ARx - ASrcX), Max(Round(cb.x1), 0));
-  y1 := Max(Max(ARy, ARy - ASrcY), Max(Round(cb.y1), 0));
-  x2 := Min(Min(ARx + ARw, ARx - ASrcX + AImg.Width), Min(Round(cb.x2), FBufWidth));
-  y2 := Min(Min(ARy + ARh, ARy - ASrcY + AImg.Height), Min(Round(cb.y2), FBufHeight));
+  ox := (ARx - ASrcX) * FScale;  { device position of image pixel (0,0) }
+  oy := (ARy - ASrcY) * FScale;
+  x1 := Max(Max(ARx * FScale, ox), Max(Round(cb.x1), 0));
+  y1 := Max(Max(ARy * FScale, oy), Max(Round(cb.y1), 0));
+  x2 := Min(Min((ARx + ARw) * FScale, ox + AImg.Width * FScale), Min(Round(cb.x2), FBufWidth));
+  y2 := Min(Min((ARy + ARh) * FScale, oy + AImg.Height * FScale), Min(Round(cb.y2), FBufHeight));
   if (x2 <= x1) or (y2 <= y1) then
     Exit;
 
@@ -570,8 +575,9 @@ begin
 
   for py := y1 to y2 - 1 do
   begin
-    sy := py - ARy + ASrcY;
-    sx := x1 - ARx + ASrcX;
+    sy := (py - oy) div FScale;
+    sx := (x1 - ox) div FScale;
+    sub := (x1 - ox) mod FScale;
     src := PLongWord(AImg.ImageData) + sy * AImg.Width + sx;
     dst := PLongWord(PByte(FBufData) + py * FBufStride) + x1;
     if AImg.Masked and (AImg.MaskData <> nil) then
@@ -586,7 +592,6 @@ begin
           s := s or $FF000000
         else
           s := 0;
-        Inc(sx);
       end;
 
       a := s shr 24;
@@ -602,10 +607,23 @@ begin
           or (((((s shr 8) and $FF) * a + ((d shr 8) and $FF) * ia)) and $0000FF00)
           or ((a + (d shr 24) - ((a * (d shr 24) + 255) shr 8)) shl 24);
       end;
-      Inc(src);
       Inc(dst);
+      Inc(sub);
+      if sub = FScale then
+      begin
+        sub := 0;
+        Inc(src);
+        Inc(sx);
+      end;
     end;
   end;
+end;
+
+procedure THybridCanvas.DoDrawStretchedImage(x, y: TfpgCoord; img: TfpgImageBase);
+begin
+  if FBufData = nil then
+    Exit;
+  BlendImagePart(img, x + FDeltaX, y + FDeltaY, img.Width, img.Height, 0, 0);
 end;
 
 procedure THybridCanvas.BlitScaled(AImg: TfpgImageBase; ARx, ARy, ARw, ARh,

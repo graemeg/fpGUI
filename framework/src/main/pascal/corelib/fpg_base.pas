@@ -414,15 +414,12 @@ type
     yfactor: double;
     xsupport: double;
     ysupport: double;
-    tempimage: TfpgImageBase;
-    procedure   Horizontal(width: integer);
-    procedure   Vertical(dx, dy, width, height: integer);
+    procedure   Resample(ASrc, ADest: PLongWord; ACount, ASrcStep, ASrcCount, ADestStep,
+                    ALines, ASrcLineStep, ADestLineStep: integer; AFactor, ASupport: double);
   protected
     procedure   Execute(x, y, w, h: integer); override;
     function    Filter(x : double): double; virtual; abstract;
     function    MaxSupport: double; virtual; abstract;
-  public
-    destructor  Destroy; override;
   end;
 
 
@@ -473,6 +470,10 @@ type
       renders correctly; backends with a pixel buffer (e.g. THybridCanvas)
       override it with a fast straight copy. }
     procedure   DoBlitImagePart(x, y: TfpgCoord; img: TfpgImageBase; xi, yi, w, h: integer); virtual;
+    { Blends an image that StretchDraw has already scaled to its final size in
+      logical units. The image is not filtered again, whatever the backing
+      scale is. The default implementation forwards to DoDrawImagePart. }
+    procedure   DoDrawStretchedImage(x, y: TfpgCoord; img: TfpgImageBase); virtual;
     procedure   DoDrawString(x, y: TfpgCoord; const txt: string); virtual; abstract;
     procedure   DoSetClipRect(const ARect: TfpgRect); virtual; abstract;
     function    DoGetClipRect: TfpgRect; virtual; abstract;
@@ -2968,6 +2969,13 @@ begin
   DoDrawImagePart(x, y, img, xi, yi, w, h);
 end;
 
+procedure TfpgCanvasBase.DoDrawStretchedImage(x, y: TfpgCoord; img: TfpgImageBase);
+begin
+  { native backends draw from their own copy of the image data }
+  img.UpdateImage;
+  DoDrawImagePart(x, y, img, 0, 0, img.Width, img.Height);
+end;
+
 procedure TfpgCanvasBase.BlitImage(x, y: TfpgCoord; img: TfpgImageBase);
 begin
   if img = nil then
@@ -3007,6 +3015,11 @@ var
   FreeInterpolation: boolean;
   IP: TfpgCustomInterpolation;
 begin
+  if (ASource = nil) or (ASource.Width < 1) or (ASource.Height < 1) then
+    Exit; //==>
+  if (w < 1) or (h < 1) then
+    Exit; //==>
+
   FreeInterpolation := not Assigned(FInterpolation);
   if FreeInterpolation then
   begin
@@ -3603,169 +3616,143 @@ type
     place: integer;
   end;
 
-function ColorRound(c: double): word;
-begin
-  if c > $FFFF then
-    result := $FFFF
-  else if c < 0.0 then
-    result := 0
-  else
-    result := round(c);
-end;
-
-
-procedure TfpgBaseInterpolation.Horizontal(width: integer);
+{ Scales ALines lines of ASrcCount pixels to lines of ACount pixels. The steps
+  are in pixels, so the same code handles rows and columns. The pixels are
+  $AARRGGBB values. Colors are weighted by their alpha, otherwise the invisible
+  color of transparent pixels would show at the edges. }
+procedure TfpgBaseInterpolation.Resample(ASrc, ADest: PLongWord; ACount, ASrcStep,
+  ASrcCount, ADestStep, ALines, ASrcLineStep, ADestLineStep: integer;
+  AFactor, ASupport: double);
 var
-  x, y, r: integer;
-  start, stop, maxcontribs: integer;
-  center, re, gr, bl, density: double;
-  contributions: array[0..10] of TfpgInterpolationContribution;
-  dif, w, gamma, a: double;
-  c: TfpgColor;
-  rgb: TRGBTriple;
+  contributions: array of array[0..10] of TfpgInterpolationContribution;
+  counts: array of integer;
+  i, r, n, line: integer;
+  start, stop: integer;
+  center, w, density: double;
+  al, re, gr, bl: double;
+  c, alphas: longword;
+  src, dest: PLongWord;
 begin
-  for x := 0 to Width - 1 do
+  SetLength(contributions, ACount);
+  SetLength(counts, ACount);
+  for i := 0 to ACount - 1 do
   begin
-    center := x * xfactor;
-    start  := round(center - xsupport);
+    center := i * AFactor;
+    start := round(center - ASupport);
     if start < 0 then
       start := 0;
-    stop := round(center + xsupport);
-    if stop >= image.Width then
-      stop := image.Width - 1;
-    density     := 0.0;
-    maxcontribs := -1;
+    stop := round(center + ASupport);
+    if stop >= ASrcCount then
+      stop := ASrcCount - 1;
+    density := 0.0;
+    n := 0;
     for r := start to stop do
     begin
-      dif := r - center;
-      w   := Filter(dif);
+      w := Filter(r - center);
       if w > 0.0 then
       begin
-        Inc(maxcontribs);
-        with contributions[maxcontribs] do
-        begin
-          weight  := w;
-          density := density + w;
-          place   := r;
-        end;
+        contributions[i][n].weight := w;
+        contributions[i][n].place := r * ASrcStep;
+        density := density + w;
+        Inc(n);
       end;
     end;
+    if n = 0 then
+    begin
+      { When enlarging, no pixel may be near enough to have a weight, which
+        happens past the center of the last pixel. Use the nearest one. }
+      contributions[i][0].weight := 1.0;
+      contributions[i][0].place := min(round(center), ASrcCount - 1) * ASrcStep;
+      density := 1.0;
+      n := 1;
+    end;
+    counts[i] := n;
     if (density <> 0.0) and (density <> 1.0) then
     begin
       density := 1.0 / density;
-      for r := 0 to maxcontribs do
-        contributions[r].weight := contributions[r].weight * density;
-    end;
-    for y := 0 to image.Height - 1 do
-    begin
-      gamma := 0.0;
-      re    := 0.0;
-      gr    := 0.0;
-      bl    := 0.0;
-      for r := 0 to maxcontribs do
-        with contributions[r] do
-        begin
-          c   := image.colors[place, y];
-          rgb := fpgColorToRGBTriple(c);
-          a     := weight; // * rgb.Alpha / $FFFF;
-          re    := re + a * rgb.Red;
-          gr    := gr + a * rgb.Green;
-          bl    := bl + a * rgb.Blue;
-          gamma := gamma + a;
-        end;  { with }
-      with rgb do
-      begin
-        red   := ColorRound(re);
-        green := ColorRound(gr);
-        blue  := ColorRound(bl);
-//        alpha := ColorRound(gamma * $FFFF);
-      end;
-      tempimage.colors[x, y] := RGBTripleTofpgColor(rgb);
+      for r := 0 to n - 1 do
+        contributions[i][r].weight := contributions[i][r].weight * density;
     end;
   end;
-end;
 
-procedure TfpgBaseInterpolation.Vertical(dx, dy, width, height: integer);
-var
-  x, y, r: integer;
-  start, stop, maxcontribs: integer;
-  center, re, gr, bl, density: double;
-  contributions: array[0..10] of TfpgInterpolationContribution;
-  dif, w, gamma, a: double;
-  c: TfpgColor;
-  rgb: TRGBTriple;
-begin
-  for y := 0 to Height - 1 do
+  for line := 0 to ALines - 1 do
   begin
-    center := y * yfactor;
-    start  := round(center - ysupport);
-    if start < 0 then
-      start := 0;
-    stop := round(center + ysupport);
-    if stop >= tempimage.Height then
-      stop := tempimage.Height - 1;
-    density     := 0.0;
-    maxcontribs := -1;
-    for r := start to stop do
+    src := ASrc + line * ASrcLineStep;
+    dest := ADest + line * ADestLineStep;
+    for i := 0 to ACount - 1 do
     begin
-      dif := r - center;
-      w   := Filter(dif);
-      if w > 0.0 then
+      al := 0.0;
+      re := 0.0;
+      gr := 0.0;
+      bl := 0.0;
+      alphas := $FF;
+      for r := 0 to counts[i] - 1 do
       begin
-        Inc(maxcontribs);
-        with contributions[maxcontribs] do
+        c := src[contributions[i][r].place];
+        w := contributions[i][r].weight;
+        if (c shr 24) <> $FF then
         begin
-          weight  := w;
-          density := density + w;
-          place   := r;
+          alphas := alphas and (c shr 24);
+          w := w * (c shr 24) / 255;
         end;
+        al := al + w;
+        re := re + w * ((c shr 16) and $FF);
+        gr := gr + w * ((c shr 8) and $FF);
+        bl := bl + w * (c and $FF);
       end;
-    end;
-    if (density <> 0.0) and (density <> 1.0) then
-    begin
-      density := 1.0 / density;
-      for r := 0 to maxcontribs do
-        contributions[r].weight := contributions[r].weight * density;
-    end;
-    for x := 0 to Width - 1 do
-    begin
-      gamma := 0.0;
-      re    := 0.0;
-      gr    := 0.0;
-      bl    := 0.0;
-      for r := 0 to maxcontribs do
-        with contributions[r] do
-        begin
-          c := tempimage.colors[x, place];
-          rgb := fpgColorToRGBTriple(c);
-          a     := weight;// * rgb.alpha / $FFFF;
-          re    := re + a * rgb.red;
-          gr    := gr + a * rgb.green;
-          bl    := bl + a * rgb.blue;
-          gamma := gamma + a;
-        end;  { width }
-      with rgb do
+      if al <= 0.0 then
+        dest^ := 0
+      else
       begin
-        red   := ColorRound(re);
-        green := ColorRound(gr);
-        blue  := ColorRound(bl);
-//        alpha := ColorRound(gamma * $FFFF);
+        if alphas <> $FF then
+        begin
+          re := re / al;
+          gr := gr / al;
+          bl := bl / al;
+        end;
+        dest^ := (longword(round(al * 255)) shl 24) or (longword(round(re)) shl 16)
+          or (longword(round(gr)) shl 8) or longword(round(bl));
       end;
-      Canvas.Pixels[x + dx, y + dy] := RGBTripleTofpgColor(rgb);
+      Inc(dest, ADestStep);
     end;
   end;
 end;
 
 procedure TfpgBaseInterpolation.Execute(x, y, w, h: integer);
+var
+  src: PLongWord;
+  masked: array of longword;
+  temp: array of longword;
+  stretched: TfpgImageBase;
+  row, col, maskLineLen: integer;
+  maskRow: PByte;
 begin
-  if not Assigned(tempimage) then
+  if image.ColorDepth <> 32 then
+    Exit; //==>
+
+  src := image.ImageData;
+  if image.Masked and (image.MaskData <> nil) then
   begin
-    tempimage := TfpgImage.Create;
-    tempimage.AllocateImage(image.ColorDepth, w, image.Height);
+    { 1 bit per pixel, MSB first, rows padded to 32-bit. Bit = 1 is opaque. }
+    SetLength(masked, image.Width * image.Height);
+    maskLineLen := ((image.Width + 31) div 32) * 4;
+    for row := 0 to image.Height - 1 do
+    begin
+      maskRow := PByte(image.MaskData) + row * maskLineLen;
+      for col := 0 to image.Width - 1 do
+      begin
+        if maskRow[col shr 3] and ($80 shr (col and 7)) <> 0 then
+          masked[row * image.Width + col] := src^ or $FF000000
+        else
+          masked[row * image.Width + col] := 0;
+        Inc(src);
+      end;
+    end;
+    src := @masked[0];
   end;
 
-  xfactor   := image.Width / w;
-  yfactor   := image.Height / h;
+  xfactor := image.Width / w;
+  yfactor := image.Height / h;
   if xfactor > 1.0 then
     xsupport := MaxSupport
   else
@@ -3774,14 +3761,20 @@ begin
     ysupport := MaxSupport
   else
     ysupport := yfactor * MaxSupport;
-  Horizontal(w);
-  Vertical(x, y, w, h);
-end;
 
-destructor TfpgBaseInterpolation.Destroy;
-begin
-  tempimage.Free;
-  inherited Destroy;
+  stretched := TfpgImage.Create;
+  try
+    stretched.AllocateImage(32, w, h);
+    SetLength(temp, w * image.Height);
+    { rows first, then columns }
+    Resample(src, @temp[0], w, 1, image.Width, 1,
+      image.Height, image.Width, w, xfactor, xsupport);
+    Resample(@temp[0], stretched.ImageData, h, w, image.Height, w,
+      w, 1, 1, yfactor, ysupport);
+    Canvas.DoDrawStretchedImage(x, y, stretched);
+  finally
+    stretched.Free;
+  end;
 end;
 
 { TfpgMitchelInterpolation }

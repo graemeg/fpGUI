@@ -41,6 +41,7 @@ uses
   tchybridcanvasarc,
   tchybridcanvascolor,
   tchybridcanvasimage,
+  tcstretchdraw,
   tcmemo,
   tcspinedit,
   tcpagecontrol,
