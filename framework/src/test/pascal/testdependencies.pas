@@ -42,6 +42,7 @@ uses
   tchybridcanvascolor,
   tchybridcanvasimage,
   tcstretchdraw,
+  tcimgfmt_bmp,
   tcmemo,
   tcspinedit,
   tcpagecontrol,

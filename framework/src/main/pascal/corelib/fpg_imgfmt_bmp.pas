@@ -121,6 +121,27 @@ type
  // The lines stored bottom-up
 
 
+{ Reads bottom-up lines of 1 bit per pixel, MSB first and padded to 32 bits.
+  APalette has the colors for a cleared and a set bit. }
+procedure ReadPixels_1Bit(img: TfpgImage; AData: PByte; APalette: PLongWord);
+var
+  x, y: integer;
+  lineLen: integer;
+  pdest: PLongWord;
+begin
+  lineLen := ((img.Width + 31) div 32) * 4;
+  for y := img.Height - 1 downto 0 do
+  begin
+    pdest := PLongWord(img.ImageData) + y * img.Width;
+    for x := 0 to img.Width - 1 do
+    begin
+      pdest^ := APalette[(AData[x shr 3] shr (7 - (x and 7))) and 1];
+      Inc(pdest);
+    end;
+    Inc(AData, lineLen);
+  end;
+end;
+
 procedure ReadImage_BMP(img: TfpgImage; bmp: Pointer; bmpsize: longword);
 var
   bh: PBMPHeaderRec;
@@ -136,7 +157,6 @@ var
   linecnt: integer;
   pixelcnt: integer;
   pdest: Plongword;
-  depth: integer;
 
   function GetPalColor(cindex: longword): longword;
   var
@@ -170,17 +190,10 @@ begin
   Inc(pdata, bh^.dataoffset);
   Inc(p, SizeOf(TBMPHeaderRec));
   PByte(ih) := p;
-  depth := ih^.bitcount;
 
-  if depth > 1 then
-    img.AllocateImage(32, ih^.Width, ih^.Height)// color image
-  else
-  begin
-    img.AllocateImage(1, ih^.Width, ih^.Height);
-    img.AllocateMask;
-  end;
+  img.AllocateImage(32, ih^.Width, ih^.Height);
 
-  Inc(p, SizeOf(TBMPInfoHeaderRec));
+  Inc(p, ih^.headersize);  // newer versions have a longer header
 
   if ih^.bitcount <= 8 then
   begin
@@ -193,12 +206,14 @@ begin
     end;
 
     GetMem(ppal, palsize * SizeOf(longword));
+    FillDWord(ppal^, palsize, $FF000000);  // the file may define fewer colors
 
     pcol     := ppal;
     pixelcnt := 0;
-    while (p) < (pdata) do
+    while (p < pdata) and (pixelcnt < palsize) do
     begin
-      pcol^ := (LongWord(p[3]) shl 24) + (LongWord(p[2]) shl 16) + (LongWord(p[1]) shl 8) + LongWord(p[0]);
+      // the fourth byte is reserved (mostly 0), it is not an alpha value
+      pcol^ := (LongWord($FF) shl 24) + (LongWord(p[2]) shl 16) + (LongWord(p[1]) shl 8) + LongWord(p[0]);
       Inc(pcol);
       inc(p, 4);
       Inc(pixelcnt);
@@ -213,25 +228,7 @@ begin
   // reading the data...
   case ih^.bitcount of
     1:
-    begin
-      // direct line transfer
-      linecnt := 0;
-      bcnt := img.Width div 32;
-      if (img.Width and $1F) > 0 then
-        Inc(bcnt);
-
-      pdest := img.ImageData;
-      Inc(pdest, bcnt * (img.Height - 1));  // bottom-up line order
-      repeat
-        move(p^, pdest^, bcnt * 4);
-        Inc(p, bcnt * 4);
-        Dec(pdest, bcnt);
-        Inc(linecnt);
-      until linecnt >= img.Height;
-
-      move(img.ImageData^, img.MaskData^, img.ImageDataSize);
-      img.Invert(True);
-    end;
+      ReadPixels_1Bit(img, p, ppal);
 
     4:
     begin
@@ -398,13 +395,7 @@ begin
 
   depth := bh^.BitCount;
 
-  if depth > 1 then
-    img.AllocateImage(32, bh^.Width, bh^.Height)// color image (RGB or Indexed)
-  else
-  begin
-    img.AllocateImage(1, bh^.Width, bh^.Height);
-    img.AllocateMask;
-  end;
+  img.AllocateImage(32, bh^.Width, bh^.Height);
 
   if depth <= 8 then
   begin
@@ -417,11 +408,12 @@ begin
     end;
 
     GetMem(ppal, palsize * SizeOf(longword));
+    FillDWord(ppal^, palsize, $FF000000);  // the file may define fewer colors
 
     pcol     := ppal;
     pixelcnt := 0;
     // OS/2 1.x bitmap with uses 3-byte palette
-    while (p) < (pdata) do
+    while (p < pdata) and (pixelcnt < palsize) do
     begin
       pcol^ := (LongWord($FF) shl 24) + (LongWord(p[2]) shl 16) + (LongWord(p[1]) shl 8) + LongWord(p[0]);
       Inc(pcol);
@@ -438,25 +430,7 @@ begin
   // reading the data...
   case depth of
     1:
-    begin
-      // direct line transfer
-      linecnt := 0;
-      bcnt := img.Width div 32;
-      if (img.Width and $1F) > 0 then
-        Inc(bcnt);
-
-      pdest := img.ImageData;
-      Inc(pdest, bcnt * (img.Height - 1));  // bottom-up line order
-      repeat
-        move(p^, pdest^, bcnt * 4);
-        Inc(p, bcnt * 4);
-        Dec(pdest, bcnt);
-        Inc(linecnt);
-      until linecnt >= img.Height;
-
-      move(img.ImageData^, img.MaskData^, img.ImageDataSize);
-      img.Invert(True);
-    end;
+      ReadPixels_1Bit(img, p, ppal);
 
     4:
     begin
