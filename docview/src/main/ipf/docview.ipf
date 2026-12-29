@@ -679,6 +679,8 @@ you have to enclose the filename in double qoutes.
 refid='search'.search:elink. for a keyword <searchtext>. This does a full text
 search look at topic titles, index entries and topic content. The result is the
 same as performing a search from the :link reftype=hd refid='search'.search panel:elink..
+:eparml.
+
 :p.
 Example:
 .br
