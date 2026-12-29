@@ -25,6 +25,7 @@ type
     { Which quarters of the circle are painted, counter-clockwise from the
       upper right one: 'X' is painted, '.' is not. }
     function PaintedQuarters(const ADistance: integer): string;
+    function Red(const x, y: integer): integer;
     function FilledQuarters: string;
     function OutlinedQuarters: string;
   protected
@@ -44,6 +45,10 @@ type
     { An arc does not change the color of what is painted after it. }
     procedure TestFillAfterDraw;
     procedure TestDrawAfterFill;
+    { A 1 pixel outline is one solid pixel wide and stays inside its box. }
+    procedure TestDrawOutlineIsCrisp;
+    procedure TestDrawOutlineStaysInsideBox;
+    procedure TestDrawSmallestOutline;
   end;
 
 implementation
@@ -87,6 +92,11 @@ begin
         if (FBuf[(y + dy) * cSize + x + dx] and $00FFFFFF) <> 0 then
           Result[i] := 'X';
   end;
+end;
+
+function TTestHybridCanvasArc.Red(const x, y: integer): integer;
+begin
+  Result := (FBuf[y * cSize + x] shr 16) and $FF;
 end;
 
 function TTestHybridCanvasArc.FilledQuarters: string;
@@ -174,6 +184,36 @@ begin
   FCanvas.FillArc(0, 0, 4, 4, 0, 360);
   FCanvas.DrawArc(10, 10, 40, 40, 0, 360);
   AssertEquals('XXXX', OutlinedQuarters);
+end;
+
+procedure TTestHybridCanvasArc.TestDrawOutlineIsCrisp;
+begin
+  FCanvas.DrawArc(10, 10, 40, 40, 0, 360);
+  { the row through the center crosses the outline at both sides of the box }
+  AssertTrue('left edge is solid', Red(10, 30) > 230);
+  AssertTrue('right edge is solid', Red(49, 30) > 230);
+  AssertTrue('inside the left edge', Red(11, 30) < 25);
+  AssertTrue('inside the right edge', Red(48, 30) < 25);
+end;
+
+procedure TTestHybridCanvasArc.TestDrawOutlineStaysInsideBox;
+var
+  i: integer;
+begin
+  FCanvas.DrawArc(10, 10, 40, 40, 0, 360);
+  for i := 0 to cSize - 1 do
+  begin
+    AssertEquals('left of the box', 0, Red(9, i));
+    AssertEquals('right of the box', 0, Red(50, i));
+    AssertEquals('above the box', 0, Red(i, 9));
+    AssertEquals('below the box', 0, Red(i, 50));
+  end;
+end;
+
+procedure TTestHybridCanvasArc.TestDrawSmallestOutline;
+begin
+  FCanvas.DrawArc(10, 10, 1, 1, 0, 360);
+  AssertTrue('a 1 x 1 outline is a dot', Red(10, 10) > 128);
 end;
 
 initialization

@@ -656,6 +656,14 @@ begin
   cy := y + FDeltaY + h / 2.0;
   rx := w / 2.0;
   ry := h / 2.0;
+  if not APie then
+  begin
+    { a line is centered on the path, move it half a pixel to the inside so that
+      a 1 pixel outline covers whole pixels and stays in the box. With no radius
+      left there is no path, and a 1 x 1 outline would not be a dot. }
+    rx := Max(rx - 0.5, 0.25);
+    ry := Max(ry - 0.5, 0.25);
+  end;
   a2 := EnsureRange(a2, -360.0, 360.0);
   n := Max(1, Ceil(Abs(a2) / 90));  // arcTo needs less than half a circle
   a := DegToRad(a1);
