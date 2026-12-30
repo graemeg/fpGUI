@@ -27,6 +27,8 @@ type
     procedure TestSetBottom;
     procedure TestUnionRect_Old_vs_New;
     procedure TestUnionRect;
+    procedure TestUnionRect_IntoItself;
+    procedure TestIntersectRect_IntoItself;
     procedure TestInclusiveBoundaries;
     procedure TestPixelCoverage;
   end;
@@ -204,6 +206,43 @@ begin
   lRef.SetRect(10, 10, 60, 60);
   r1.UnionRect(r1, r2);
   CheckEqualsRect(lRef, r1, 'Failed on 1');
+end;
+
+{ The result may be one of the two rectangles }
+procedure TTestFPGRect.TestUnionRect_IntoItself;
+var
+  r1, r2: TfpgRect;
+  lRef: TfpgRect;
+begin
+  lRef.SetRect(10, 10, 60, 60);
+
+  r1.SetRect(20, 20, 50, 50);
+  r2.SetRect(10, 10, 50, 50);
+  r1.UnionRect(r1, r2);
+  CheckEqualsRect(lRef, r1, 'Failed on 1');
+
+  r1.SetRect(10, 10, 50, 50);
+  r2.SetRect(20, 20, 50, 50);
+  r1.UnionRect(r2, r2);
+  CheckEqualsRect(lRef, r2, 'Failed on 2');
+end;
+
+procedure TTestFPGRect.TestIntersectRect_IntoItself;
+var
+  r1, r2: TfpgRect;
+  lRef: TfpgRect;
+begin
+  lRef.SetRect(20, 20, 40, 40);
+
+  r1.SetRect(10, 10, 50, 50);
+  r2.SetRect(20, 20, 50, 50);
+  r1.IntersectRect(r1, r2);
+  CheckEqualsRect(lRef, r1, 'Failed on 1');
+
+  r1.SetRect(20, 20, 50, 50);
+  r2.SetRect(10, 10, 50, 50);
+  r1.IntersectRect(r2, r2);
+  CheckEqualsRect(lRef, r2, 'Failed on 2');
 end;
 
 procedure TTestFPGRect.TestInclusiveBoundaries;

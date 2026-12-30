@@ -2250,12 +2250,14 @@ begin
 end;
 
 function TfpgRect.IntersectRect(out ARect: TfpgRect; const r2: TfpgRect): Boolean;
+var
+  r: TfpgRect;  // ARect may be Self or r2, so it is written at the end
 begin
-  ARect := Self;
-  ARect.Left := Max(Left, r2.Left);
-  ARect.Top := Max(Top, r2.Top);
-  ARect.SetBottom(Min(Bottom, r2.Bottom));
-  ARect.SetRight(Min(Right, r2.Right));
+  r.Left := Max(Left, r2.Left);
+  r.Top := Max(Top, r2.Top);
+  r.SetBottom(Min(Bottom, r2.Bottom));
+  r.SetRight(Min(Right, r2.Right));
+  ARect := r;
 
   if ARect.IsRectEmpty then
     Result := False
@@ -2295,12 +2297,14 @@ begin
 end;
 
 function TfpgRect.UnionRect(out ARect: TfpgRect; const r2: TfpgRect): Boolean;
+var
+  r: TfpgRect;  // ARect may be Self or r2, so it is written at the end
 begin
-  ARect := Self;
-  ARect.Left := Min(Left, r2.Left);
-  ARect.Top := Min(Top, r2.Top);
-  ARect.SetBottom(Max(Bottom, r2.Bottom));
-  ARect.SetRight(Max(Right, r2.Right));
+  r.Left := Min(Left, r2.Left);
+  r.Top := Min(Top, r2.Top);
+  r.SetBottom(Max(Bottom, r2.Bottom));
+  r.SetRight(Max(Right, r2.Right));
+  ARect := r;
 
   if ARect.IsRectEmpty then
     Result := False
