@@ -139,6 +139,7 @@ type
     procedure   SetSelectedColor(const AValue: TfpgColor);
     procedure   SetCloseOnSelect(const AValue: boolean);
     procedure   UpdateCalendar;
+    procedure   ArrowPaint(Sender: TObject);
     procedure   btnYearUpClicked(Sender: TObject);
     procedure   btnYearDownClicked(Sender: TObject);
     procedure   btnMonthUpClicked(Sender: TObject);
@@ -278,6 +279,8 @@ type
 implementation
 
 uses
+  Math,
+  fpg_extgraphics,
   dateutils,
   fpg_scrollbar,
   fpg_constants;
@@ -907,6 +910,26 @@ begin
   end;
 end;
 
+{ These buttons are too small for an image, which is always 3 pixels from the
+  edge. This draws the arrows like the ones of TfpgSpinEdit. }
+procedure TfpgPopupCalendar.ArrowPaint(Sender: TObject);
+var
+  btn: TfpgButton;
+  r: TfpgRect;
+begin
+  btn := TfpgButton(Sender);
+  r := btn.GetClientRect;
+  r.InflateRect(-2, -2); // button borders
+  if btn.Down then
+    r.OffsetRect(1, 1);
+
+  btn.Canvas.SetColor(clText1);
+  if (btn = btnYearUp) or (btn = btnMonthUp) then
+    PaintTriangle(btn.Canvas, fpgRectToRect(r), DegToRad(90.0))
+  else
+    PaintTriangle(btn.Canvas, fpgRectToRect(r), DegToRad(270.0));
+end;
+
 procedure TfpgPopupCalendar.btnYearUpClicked(Sender: TObject);
 var
   d: TDateTime;
@@ -1180,8 +1203,7 @@ begin
     Embedded := True;
     FontDesc := '#Label1';
     Hint := '';
-    ImageMargin := 0;
-    ImageName := 'sys.sb.up';
+    OnPaint := @ArrowPaint;
     TabOrder := 2;
     Focusable := False;
     OnClick := @btnYearUpClicked;
@@ -1196,8 +1218,7 @@ begin
     Embedded := True;
     FontDesc := '#Label1';
     Hint := '';
-    ImageMargin := 0;
-    ImageName := 'sys.sb.down';
+    OnPaint := @ArrowPaint;
     TabOrder := 3;
     Focusable := False;
     OnClick := @btnYearDownClicked;
@@ -1228,8 +1249,7 @@ begin
     Embedded := True;
     FontDesc := '#Label1';
     Hint := '';
-    ImageMargin := 0;
-    ImageName := 'sys.sb.up';
+    OnPaint := @ArrowPaint;
     TabOrder := 5;
     Focusable := False;
     OnClick := @btnMonthUpClicked;
@@ -1244,8 +1264,7 @@ begin
     Embedded := True;
     FontDesc := '#Label1';
     Hint := '';
-    ImageMargin := 0;
-    ImageName := 'sys.sb.down';
+    OnPaint := @ArrowPaint;
     TabOrder := 6;
     Focusable := False;
     OnClick := @btnMonthDownClicked;
