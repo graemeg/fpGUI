@@ -40,7 +40,6 @@ type
     FCheckedCaption: TfpgString;
     FCheckedColor: TfpgColor;
     FSliderPosition: TfpgCoord;
-    FPaintedSliderPosition: TfpgCoord;
     FUnCheckedCaption: TfpgString;
     FUnCheckedColor: TfpgColor;
     FUnCheckedTextColor: TfpgColor;
@@ -135,6 +134,9 @@ begin
     if FSliderPosition >= FToggleWidth - FToggleButtonWidth -2then
       FSliderPosition := FToggleWidth - FToggleButtonWidth -2;
   end;
+  if (not Checked and (FSliderPosition = 0))
+  or (Checked and (FSliderPosition = FToggleWidth - FToggleButtonWidth -2)) then
+    FAnimateTimer.Enabled := False;
   Invalidate;
 end;
 
@@ -233,11 +235,6 @@ begin
     fpgStyleManager.Style.DrawFocusRect(Canvas, ButtonRect);
   end;
 
-
-  if FPaintedSliderPosition = FSliderPosition then
-    FAnimateTimer.Enabled:=False;
-
-  FPaintedSliderPosition := FSliderPosition;
 end;
 
 procedure TfpgToggle.HandleCheckChanged;
@@ -251,7 +248,6 @@ begin
     else
        FSliderPosition := 0;
   end;
-  FPaintedSliderPosition := -1;
 end;
 
 procedure TfpgToggle.HandleLMouseUp(x, y: integer; shiftstate: TShiftState);

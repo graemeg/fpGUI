@@ -45,6 +45,7 @@ uses
   tcimgfmt_bmp,
   tcmemo,
   tcspinedit,
+  tctoggle,
   tcpagecontrol,
   tcwraptext,
   tctimer,
