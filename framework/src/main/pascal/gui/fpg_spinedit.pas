@@ -98,6 +98,9 @@ type
     FIncrement: extended;
     FTempIncrement: extended;   // value varies depending on increment speed
     FValue: extended;
+    function  TypedValue: extended;
+    procedure CommitText;
+    procedure EditChange(Sender: TObject);
     procedure EnableButtons;
   protected
     function IsMinLimitReached: Boolean; override;
@@ -173,6 +176,9 @@ type
     FIncrement: integer;
     FTempIncrement: integer;  // value varies depending on increment speed
     FValue: integer;
+    function  TypedValue: integer;
+    procedure CommitText;
+    procedure EditChange(Sender: TObject);
     procedure EnableButtons;
   protected
     function    IsMinLimitReached: Boolean; override;
@@ -491,6 +497,50 @@ end;
 
 { TfpgSpinEditFloat }
 
+{ The number that is typed, inside the limits. FEdit.Value changes the text
+  that it reads, which must not happen while the user is typing. }
+function TfpgSpinEditFloat.TypedValue: extended;
+var
+  s: string;
+begin
+  s := StringReplace(FEdit.Text, FEdit.CustomThousandSeparator, '', [rfReplaceAll]);
+  if not TryStrToFloat(s, Result) then
+    Result := 0;
+  Result := EnsureRange(Result, FMinValue, FMaxValue);
+end;
+
+{ Make the typed number the value }
+procedure TfpgSpinEditFloat.CommitText;
+var
+  f: extended;
+begin
+  { FEdit.Value parses safely: empty or invalid text yields 0 }
+  f := FEdit.Value;
+  if f < FMinValue then
+    f := FMinValue
+  else if f > FMaxValue then
+    f := FMaxValue;
+  if f <> FValue then
+  begin
+    FValue := f;
+    DoOnChange;
+  end;
+  FEdit.Value := FValue;
+  EnableButtons;
+end;
+
+{ The buttons follow the typed number }
+procedure TfpgSpinEditFloat.EditChange(Sender: TObject);
+var
+  f: extended;
+begin
+  if FUp or FDown then
+    Exit; // the button that is held down must get its mouse up
+  f := TypedValue;
+  FButtonUp.Enabled := f < FMaxValue;
+  FButtonDown.Enabled := f > FMinValue;
+end;
+
 procedure TfpgSpinEditFloat.EnableButtons;
 begin
   FButtonUp.Enabled := True;
@@ -692,6 +742,8 @@ end;
 
 procedure TfpgSpinEditFloat.ButtonUpMouseDown(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; const AMousePos: TPoint);
 begin
+  { the buttons do not take the focus, so EditExit was not called }
+  CommitText;
   FUp := True;
   FTimer.Enabled := True;
   FSteps := 0;
@@ -705,6 +757,8 @@ end;
 
 procedure TfpgSpinEditFloat.ButtonDownMouseDown(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; const AMousePos: TPoint);
 begin
+  { the buttons do not take the focus, so EditExit was not called }
+  CommitText;
   FDown          := True;
   FTimer.Enabled := True;
   FSteps := 0;
@@ -717,24 +771,10 @@ begin
 end;
 
 procedure TfpgSpinEditFloat.EditKeyPress(Sender: TObject; var keycode: word; var shiftstate: TShiftState; var consumed: Boolean);
-var
-  f: extended;
 begin
-  if (KeyCode = KeyReturn) or (KeyCode = KeyPEnter) then
-  begin
-    { FEdit.Value parses safely: empty or invalid text yields 0 }
-    f := FEdit.Value;
-    if f < FMinValue then
-      f := FMinValue
-    else if f > FMaxValue then
-      f := FMaxValue;
-    if f <> FValue then
-    begin
-      FValue := f;
-      DoOnChange;
-    end;
-    FEdit.Value := FValue;
-  end;
+  if (KeyCode = KeyReturn) or (KeyCode = KeyPEnter) or
+     (KeyCode = KeyUp) or (KeyCode = KeyDown) then
+    CommitText;
 
   if KeyCode = KeyUp then
     if FEdit.Value + Increment <= FMaxValue then
@@ -776,22 +816,8 @@ begin
 end;
 
 procedure TfpgSpinEditFloat.EditExit(Sender: TObject);
-var
-  f: extended;
 begin
-  { FEdit.Value parses safely: empty or invalid text yields 0 }
-  f := FEdit.Value;
-  if f < FMinValue then
-    f := FMinValue
-  else if f > FMaxValue then
-    f := FMaxValue;
-  if f <> FValue then
-  begin
-    FValue := f;
-    DoOnChange;
-  end;
-  FEdit.Value := FValue;
-  EnableButtons;
+  CommitText;
 end;
 
 procedure TfpgSpinEditFloat.MouseEnter(Sender: TObject);
@@ -934,6 +960,7 @@ begin
   FButtonDown.OnMouseDown := @ButtonDownMouseDown;
   FButtonDown.OnMouseUp := @ButtonDownMouseUp;
   FEdit.OnKeyPress  := @EditKeyPress;
+  FEdit.OnChange    := @EditChange;
   FEdit.OnExit      := @EditExit;
   FEdit.OnMouseEnter:= @MouseEnter;
   FButtonUp.OnMouseEnter:= @MouseEnter;
@@ -951,6 +978,46 @@ end;
 
 
 { TfpgSpinEdit }
+
+{ The number that is typed, inside the limits. FEdit.Value changes the text
+  that it reads, which must not happen while the user is typing. }
+function TfpgSpinEdit.TypedValue: integer;
+var
+  s: string;
+begin
+  s := StringReplace(FEdit.Text, FEdit.CustomThousandSeparator, '', [rfReplaceAll]);
+  if not TryStrToInt(s, Result) then
+    Result := 0;
+  Result := EnsureRange(Result, FMinValue, FMaxValue);
+end;
+
+{ Make the typed number the value }
+procedure TfpgSpinEdit.CommitText;
+var
+  n: integer;
+begin
+  { FEdit.Value parses safely: empty or invalid text yields 0 }
+  n := EnsureRange(FEdit.Value, FMinValue, FMaxValue);
+  if n <> FValue then
+  begin
+    FValue := n;
+    DoOnChange;
+  end;
+  FEdit.Value := FValue;
+  EnableButtons;
+end;
+
+{ The buttons follow the typed number }
+procedure TfpgSpinEdit.EditChange(Sender: TObject);
+var
+  n: integer;
+begin
+  if FUp or FDown then
+    Exit; // the button that is held down must get its mouse up
+  n := TypedValue;
+  FButtonUp.Enabled := n < FMaxValue;
+  FButtonDown.Enabled := n > FMinValue;
+end;
 
 procedure TfpgSpinEdit.EnableButtons;
 begin
@@ -1127,6 +1194,8 @@ end;
 
 procedure TfpgSpinEdit.ButtonUpMouseDown(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; const AMousePos: TPoint);
 begin
+  { the buttons do not take the focus, so EditExit was not called }
+  CommitText;
   FUp := True;
   FTimer.Enabled := True;
   FSteps := 0;
@@ -1140,6 +1209,8 @@ end;
 
 procedure TfpgSpinEdit.ButtonDownMouseDown(Sender: TObject; AButton: TMouseButton; AShift: TShiftState; const AMousePos: TPoint);
 begin
+  { the buttons do not take the focus, so EditExit was not called }
+  CommitText;
   FDown          := True;
   FTimer.Enabled := True;
   FSteps := 0;
@@ -1152,20 +1223,10 @@ begin
 end;
 
 procedure TfpgSpinEdit.EditKeyPress(Sender: TObject; var keycode: word; var shiftstate: TShiftState; var consumed: Boolean);
-var
-  n: integer;
 begin
-  if (KeyCode = KeyReturn) or (KeyCode = KeyPEnter) then
-  begin
-    { FEdit.Value parses safely: empty or invalid text yields 0 }
-    n := EnsureRange(FEdit.Value, FMinValue, FMaxValue);
-    if n <> FValue then
-    begin
-      FValue := n;
-      DoOnChange;
-    end;
-    FEdit.Value := FValue;
-  end;
+  if (KeyCode = KeyReturn) or (KeyCode = KeyPEnter) or
+     (KeyCode = KeyUp) or (KeyCode = KeyDown) then
+    CommitText;
 
   if KeyCode = KeyUp then
     if FEdit.Value + Increment <= FMaxValue then
@@ -1213,18 +1274,8 @@ begin
 end;
 
 procedure TfpgSpinEdit.EditExit(Sender: TObject);
-var
-  n: integer;
 begin
-  { FEdit.Value parses safely: empty or invalid text yields 0 }
-  n := EnsureRange(FEdit.Value, FMinValue, FMaxValue);
-  if n <> FValue then
-  begin
-    FValue := n;
-    DoOnChange;
-  end;
-  FEdit.Value := FValue;
-  EnableButtons;
+  CommitText;
 end;
 
 procedure TfpgSpinEdit.MouseEnter(Sender: TObject);
@@ -1365,6 +1416,7 @@ begin
   FButtonDown.OnMouseDown := @ButtonDownMouseDown;
   FButtonDown.OnMouseUp := @ButtonDownMouseUp;
   FEdit.OnKeyPress  := @EditKeyPress;
+  FEdit.OnChange    := @EditChange;
   FEdit.OnExit      := @EditExit;
   FEdit.OnMouseEnter:= @MouseEnter;
   FButtonUp.OnMouseEnter:= @MouseEnter;
