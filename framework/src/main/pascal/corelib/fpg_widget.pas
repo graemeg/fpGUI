@@ -590,6 +590,11 @@ begin
     end;
   end;
 
+  { Above, only the place that a widget has left is repainted. A larger widget or
+    window needs a new picture too. }
+  if wdfSize in FDirtyFlags then
+    Invalidate;
+
   if (dw <> 0) or (dh <> 0) then
     DoResize;
 
