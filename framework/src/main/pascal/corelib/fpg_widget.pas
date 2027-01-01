@@ -158,6 +158,8 @@ type
     procedure   HandleMouseHorizScroll(x, y: integer; shiftstate: TShiftState; delta: smallint); virtual;
     function    FindFocusWidget(startwg: TfpgWidget; direction: TFocusSearchDirection): TfpgWidget;
     procedure   HandleAlignments(const dwidth, dheight: TfpgCoord); virtual;
+    procedure   AlignToNewSize;
+    procedure   Loaded; override;
     procedure   HandleShow; virtual;
     procedure   InternalHandleShow; virtual;
     procedure   HandleHide; virtual;
@@ -551,7 +553,7 @@ begin
     // If a layout manager is assigned, invalidate it to trigger recalculation
     if Assigned(FLayoutManager) then
       FLayoutManager.InvalidateLayout(Self);
-    HandleAlignments(dw, dh);
+    AlignToNewSize;
   end;
 
   if HasOwnWindow and Assigned(Window) then
@@ -739,6 +741,14 @@ begin
     DropHandler := nil;
 
   inherited Destroy;
+end;
+
+procedure TfpgWidget.Loaded;
+begin
+  inherited Loaded;
+  // Children created so far have been placed for this size
+  FAlignedWidth := FWidth;
+  FAlignedHeight := FHeight;
 end;
 
 procedure TfpgWidget.AfterConstruction;
@@ -1640,27 +1650,17 @@ begin
 end;
 
 procedure TfpgWidget.MsgResize(var msg: TfpgMessageRec);
-var
-  dw: integer;
-  dh: integer;
-  _w, _h: integer;
 begin
-  _w := ActualWidth;
-  _h := ActualHeight;
-  { Width and Height might not be what came through in the msg because of
-    size constraints, so we calculate the delta diffs after HandleResize.
-    NOTE: For TfpgBaseForm, this also triggers closing popup windows. }
+  { NOTE: For TfpgBaseForm, this also triggers closing popup windows. }
   HandleResize(msg.Params.rect.Width, msg.Params.rect.Height);
-  dw := ActualWidth - _w;
-  dh := ActualHeight - _h;
 
   // If a layout manager is assigned, invalidate it to trigger recalculation
   if Assigned(FLayoutManager) then
     FLayoutManager.InvalidateLayout(Self);
 
-  // Always call HandleAlignments. It will either delegate to the layout manager
-  // (which will now be dirty) or handle Align/Anchors with the correct deltas.
-  HandleAlignments(dw, dh);
+  // Width and Height might not be what came through in the msg because of
+  // size constraints, so this looks at the actual size.
+  AlignToNewSize;
 
   if InDesigner then
   begin
@@ -1683,6 +1683,22 @@ begin
   begin
     FFormDesigner.Dispatch(msg);
   end;
+end;
+
+{ Moves the children by the difference since the last time. The size can have changed
+  more than once in between, and through the program as well as the window manager. }
+procedure TfpgWidget.AlignToNewSize;
+var
+  dw: integer;
+  dh: integer;
+begin
+  dw := ActualWidth - FAlignedWidth;
+  dh := ActualHeight - FAlignedHeight;
+  FAlignedWidth := ActualWidth;
+  FAlignedHeight := ActualHeight;
+  // It will either delegate to the layout manager (which is dirty by now) or
+  // handle Align/Anchors with these deltas.
+  HandleAlignments(dw, dh);
 end;
 
 procedure TfpgWidget.HandleAlignments(const dwidth, dheight: TfpgCoord);

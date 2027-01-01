@@ -21,6 +21,7 @@ uses
   tclayoutmanager,
   tcflowlayout,
   tcborderlayout,
+  tcanchorresize,
   tcmiglayout,
   tcmig_unitvalue,
   tcmig_boundsize,

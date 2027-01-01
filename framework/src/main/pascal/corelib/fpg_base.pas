@@ -607,6 +607,9 @@ type
     FPrevLeft: TfpgCoord;
     FPrevWidth: TfpgCoord;
     FPrevHeight: TfpgCoord;
+    { The size for which the children are already in their place, see HandleAlignments }
+    FAlignedWidth: TfpgCoord;
+    FAlignedHeight: TfpgCoord;
     FMinWidth: TfpgCoord;
     FMinHeight: TfpgCoord;
     FMaxHeight: TfpgCoord;
@@ -1918,6 +1921,12 @@ begin
     end;
     FWidth := ConstrainedWidth;
     FHeight := ConstrainedHeight;
+    { Children are placed for the size their parent has at that time }
+    if ComponentCount = 0 then
+    begin
+      FAlignedWidth := FWidth;
+      FAlignedHeight := FHeight;
+    end;
 
     if (FWidth <> FPrevWidth) or (FHeight <> FPrevHeight) then
       Include(FDirtyFlags, wdfSize);
@@ -1929,6 +1938,8 @@ begin
   inherited Create(AOwner);
   FWidth := 10;
   FHeight := 10;
+  FAlignedWidth := FWidth;
+  FAlignedHeight := FHeight;
   FMinWidth := 2;   // Prevent widgets from becoming invisible
   FMinHeight := 2;
   FPreferredSize.SetSize(0, 0);  // 0 = not explicitly set, calculate from content
