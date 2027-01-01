@@ -54,6 +54,7 @@ begin
   FForm := TfpgForm.Create(nil);
   FForm.Width := 200;
   FForm.Height := 100;
+  FForm.UpdatePosition;
   { The window is not shown, so there are no events from the platform }
   TFormFriend(FForm).DoAllocateWindowHandle;
   fpgDeleteMessagesForTarget(FForm);
