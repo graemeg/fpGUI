@@ -46,6 +46,7 @@ uses
   tcmemo,
   tcspinedit,
   tcpagecontrol,
+  tcresizepaint,
   tcwraptext,
   tctimer,
   tcmsgcoalesce,
