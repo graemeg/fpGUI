@@ -50,6 +50,7 @@ uses
   tctimer,
   tcmsgcoalesce,
   tcprocessmessages,
+  tcformresize,
   tcpropertyread,
   tcasynctask,
   tchvif,
