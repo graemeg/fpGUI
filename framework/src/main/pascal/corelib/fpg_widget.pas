@@ -1667,6 +1667,12 @@ begin
     FFormDesigner.Dispatch(msg);
   end;
   DoResize;
+
+  { Nothing else asks for it: with its bit gravity the X server only exposes the
+    new strips, and those are copied from the old buffer. Until there is a new
+    frame, _NET_WM_SYNC_REQUEST is not acknowledged and the window manager does
+    not continue an interactive resize. }
+  Invalidate;
 end;
 
 procedure TfpgWidget.MsgMove(var msg: TfpgMessageRec);
